@@ -274,6 +274,7 @@ namespace LrivBlot.Screens
 
             var img = UI.Img(mover, Theme.Image(sprite), Color.white, "Button");
             img.rectTransform.Stretch();
+            img.raycastTarget = true; // UI.Img по умолчанию не ловит нажатия
             PressFx.Add(img.gameObject, action);
             Shine.Create(img.rectTransform, img.sprite, period: 6f, firstDelay: 1.6f + index * .22f, duration: .85f, strength: .45f);
 
@@ -311,6 +312,7 @@ namespace LrivBlot.Screens
             plate.type = Image.Type.Sliced;
             plate.pixelsPerUnitMultiplier = ppu;
             plate.rectTransform.Stretch();
+            plate.raycastTarget = true; // нажатие на плашку открывает аккаунт
             var shine = Shine.Create(plate.rectTransform, plateSprite, period: 7f, firstDelay: 2.4f, duration: 1f, strength: .35f);
             var shineImg = shine.GetComponent<Image>();
             shineImg.type = Image.Type.Sliced;
