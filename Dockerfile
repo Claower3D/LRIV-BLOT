@@ -7,7 +7,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- 2. Сборка Go-сервера ---
-FROM golang:1.25-alpine AS server
+FROM golang:1.26-alpine AS server
 WORKDIR /app/server
 COPY server/go.mod server/go.sum ./
 RUN go mod download
