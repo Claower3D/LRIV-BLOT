@@ -311,7 +311,7 @@ namespace LrivBlot.Table
         void RenderHand(StateMsg s, StateMsg prev)
         {
             handArea.Clear();
-            var hand = s.hand ?? new string[0];
+            var hand = SortHand(s.hand ?? new string[0]);
             var legal = new HashSet<string>(s.legal?.cards ?? new string[0]);
             bool myPlay = s.phase == "play" && s.turn == 0;
             int n = hand.Length;
@@ -343,6 +343,19 @@ namespace LrivBlot.Table
                 }
                 else card.anchoredPosition = target;
             }
+        }
+
+        /// Карты в руке — от младшей к старшей: 7, 8, 9, 10, В, Д, К, Т; одинаковые — по мастям.
+        static string[] SortHand(string[] hand)
+        {
+            const string ranks = "789TJQKA", suits = "SHDC";
+            var list = new List<string>(hand);
+            list.Sort((a, b) =>
+            {
+                int r = ranks.IndexOf(a[0]).CompareTo(ranks.IndexOf(b[0]));
+                return r != 0 ? r : suits.IndexOf(a[a.Length - 1]).CompareTo(suits.IndexOf(b[b.Length - 1]));
+            });
+            return list.ToArray();
         }
 
         static void Dim(RectTransform card)
