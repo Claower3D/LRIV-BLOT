@@ -163,6 +163,17 @@ namespace LrivBlot.Screens
                 yield return null;
             }
 
+            // колода LRIV BLOT: 32 карты и рубашка
+            string[] ranks = { "7", "8", "9", "T", "J", "Q", "K", "A" };
+            int loaded = 0;
+            foreach (var su in "SHDC")
+                foreach (var r in ranks)
+                {
+                    LrivBlot.Table.CardView.Art(r + su);
+                    if (++loaded % 4 == 0) { target = Mathf.Max(target, .35f + .1f * loaded / 32f); yield return null; }
+                }
+            LrivBlot.Table.CardView.Art("back");
+
             // 2. Связь с сервером
             status.text = "Подключаемся к серверу…";
             bool done = false;

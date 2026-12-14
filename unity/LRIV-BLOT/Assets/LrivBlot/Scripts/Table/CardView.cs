@@ -11,8 +11,30 @@ namespace LrivBlot.Table
     {
         public const float Ratio = 1.4f;
 
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> art = new();
+
+        /// Нарисованная карта из колоды LRIV BLOT (Resources/Cards/JC.png, back.png). null — нет картинки.
+        public static Sprite Art(string code)
+        {
+            if (art.TryGetValue(code, out var s)) return s;
+            var tex = Resources.Load<Texture2D>("Cards/" + code);
+            s = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect) : null;
+            art[code] = s;
+            return s;
+        }
+
         public static RectTransform Create(Transform parent, string code, bool faceUp, float width, string name = null)
         {
+            var drawn = Art(faceUp ? code : "back");
+            if (drawn != null)
+            {
+                var pic = UI.Img(parent, drawn, Color.white, name ?? (faceUp ? code : "Back"));
+                pic.rectTransform.sizeDelta = new Vector2(width, width * Ratio);
+                var sh = pic.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0, 0, 0, .45f);
+                sh.effectDistance = new Vector2(0, -width * .04f);
+                return pic.rectTransform;
+            }
             var img = UI.Img(parent, faceUp ? Theme.CardFace() : Theme.CardBack(), Color.white, name ?? (faceUp ? code : "Back"));
             var rt = img.rectTransform;
             rt.sizeDelta = new Vector2(width, width * Ratio);

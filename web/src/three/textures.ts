@@ -33,8 +33,28 @@ function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
 export const CARD_W = 512
 export const CARD_H = 716
 
-/** Лицо карты: слоновая кость, золотая рамка, индексы, масть или фигура. */
+const SUIT_CODE: Record<string, string> = { '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' }
+const loader = new THREE.TextureLoader()
+
+function artTexture(url: string, renderer: THREE.WebGLRenderer) {
+  const t = loader.load(url)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy()
+  return t
+}
+
+/** Лицо карты — нарисованная колода LRIV BLOT (та же, что в приложении). */
 export function cardFace(rank: string, suit: string, renderer: THREE.WebGLRenderer) {
+  return artTexture(`/cards/${rank === '10' ? 'T' : rank}${SUIT_CODE[suit] ?? 'S'}.webp`, renderer)
+}
+
+/** Рубашка из колоды. */
+export function cardBack(renderer: THREE.WebGLRenderer) {
+  return artTexture('/cards/back.webp', renderer)
+}
+
+/** Старое лицо карты, нарисованное на canvas (запасной вариант). */
+export function cardFaceCanvas(rank: string, suit: string, renderer: THREE.WebGLRenderer) {
   const [c, g] = canvas(CARD_W, CARD_H)
   const ink = RED_SUITS.has(suit) ? '#b3122a' : '#1d120c'
   const shown = FACE[rank] ?? rank
@@ -99,8 +119,8 @@ export function cardFace(rank: string, suit: string, renderer: THREE.WebGLRender
   return toTexture(c, renderer)
 }
 
-/** Рубашка: рубиновое поле, золотая сетка, медальон LB. */
-export function cardBack(renderer: THREE.WebGLRenderer) {
+/** Старая рубашка на canvas (запасной вариант). */
+export function cardBackCanvas(renderer: THREE.WebGLRenderer) {
   const [c, g] = canvas(CARD_W, CARD_H)
   g.fillStyle = '#fbf4e4'
   g.fillRect(0, 0, CARD_W, CARD_H)

@@ -114,16 +114,16 @@ export function createTableScene(container: HTMLElement, opts: { reducedMotion: 
   const fGeo = faceGeometry(shape)
   const edgeGeo = new THREE.ExtrudeGeometry(shape, { depth: THICK, bevelEnabled: false, curveSegments: 8 })
   edgeGeo.translate(0, 0, -THICK / 2)
-  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xe6d6b0, roughness: 0.7 })
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc9a258, roughness: 0.7 })
   const backTex = cardBack(renderer)
-  const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.45, metalness: 0.05 })
+  const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.85, transparent: true, alphaTest: 0.5 })
 
   function makeCard(faceTex: THREE.Texture | null) {
     const g = new THREE.Group()
     const edge = new THREE.Mesh(edgeGeo, edgeMat)
     edge.castShadow = true
     g.add(edge)
-    const front = new THREE.Mesh(fGeo, faceTex ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.5 }) : backMat)
+    const front = new THREE.Mesh(fGeo, faceTex ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.85, transparent: true, alphaTest: 0.5 }) : backMat)
     front.position.z = THICK / 2 + 0.0005
     g.add(front)
     const back = new THREE.Mesh(fGeo, backMat)

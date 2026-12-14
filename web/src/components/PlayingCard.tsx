@@ -5,6 +5,12 @@ export type Suit = '♠' | '♥' | '♦' | '♣'
 const RED = new Set<Suit>(['♥', '♦'])
 // Русские обозначения, как на постсоветских столах
 const FACE: Record<string, string> = { J: 'В', Q: 'Д', K: 'К', A: 'Т' }
+const SUIT_CODE: Record<Suit, string> = { '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' }
+
+/** Путь к нарисованной карте колоды LRIV BLOT (те же, что в приложении). */
+export function cardArt(rank: string, suit: Suit) {
+  return `/cards/${rank === '10' ? 'T' : rank}${SUIT_CODE[suit]}.webp`
+}
 
 type Props = {
   rank: string
@@ -24,6 +30,23 @@ type Props = {
  * и блик (наклон включается атрибутом data-tilt, см. useTilt в Layout).
  */
 export default function PlayingCard({ rank, suit, className = '', style, children, label, tilt = true, flipKey }: Props) {
+  if (!children) {
+    return (
+      <div
+        className={`pcard pcard--art ${className}`}
+        style={style}
+        data-tilt={tilt ? '' : undefined}
+        role={label ? 'img' : undefined}
+        aria-label={label}
+      >
+        <div className="pcard__inner" key={flipKey}>
+          <div className="pcard__edge" aria-hidden="true" />
+          <img className="pcard__back" src="/cards/back.webp" alt="" aria-hidden="true" draggable={false} />
+          <img className="pcard__front" src={cardArt(rank, suit)} alt="" aria-hidden="true" draggable={false} />
+        </div>
+      </div>
+    )
+  }
   const shown = FACE[rank] ?? rank
   const isFace = rank === 'J' || rank === 'Q' || rank === 'K'
   return (
