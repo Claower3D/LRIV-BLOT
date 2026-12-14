@@ -37,7 +37,7 @@ namespace LrivBlot.Screens
 
             var reg = UI.Btn(panel, "Регистрация на сайте", () => Application.OpenURL(Api.Server + "/register"), UI.BtnStyle.Ghost, 30);
             ((RectTransform)reg.transform).Place(new Vector2(.5f, 1), new Vector2(-195, -660), new Vector2(370, 84));
-            var guest = UI.Btn(panel, "Играть гостем", () => App.Show<TableScreen>(), UI.BtnStyle.Ghost, 30);
+            var guest = UI.Btn(panel, "Играть гостем", () => App.Show<PlayScreen>(), UI.BtnStyle.Ghost, 30);
             ((RectTransform)guest.transform).Place(new Vector2(.5f, 1), new Vector2(195, -660), new Vector2(370, 84));
 
             var back = UI.Btn(root, "‹ Меню", () => App.Show<MenuScreen>(), UI.BtnStyle.Dark, 30);

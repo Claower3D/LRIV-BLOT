@@ -11,6 +11,8 @@ const REASONS: Record<string, string> = {
   purchase: 'Покупка фишек',
   game_win: 'Выигрыш в партии',
   game_loss: 'Проигрыш в партии',
+  stake: 'Ставка за стол',
+  win: 'Выигрыш за столом',
   admin: 'Корректировка',
 }
 const PROVIDERS: Record<string, string> = { google: 'Google', apple: 'Apple', dev: 'тестовый вход', password: 'почта и пароль' }

@@ -121,6 +121,9 @@ namespace LrivBlot.Net
         public int[] scores;
         public int target;
         public int winner;
+        public long stake;   // ставка за партию
+        public long prize;   // выигрыш пары за победу
+        public long balance; // баланс фишек после ставки/выигрыша (0 — не пришёл)
         public LegalMsg legal;
     }
 

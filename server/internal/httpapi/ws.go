@@ -10,6 +10,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/lrivblot/server/internal/game"
+	"github.com/lrivblot/server/internal/store"
 )
 
 // wsConn адаптирует WebSocket-соединение к интерфейсу стола.
@@ -29,6 +30,7 @@ func (w wsConn) Write(ctx context.Context, b []byte) error {
 // Без входа можно играть как гость.
 func (a *API) gameSocket(w http.ResponseWriter, r *http.Request) {
 	name := "Гость"
+	var wallet game.Wallet
 	token := r.URL.Query().Get("token")
 	if token == "" {
 		token = sessionToken(r)
@@ -36,6 +38,7 @@ func (a *API) gameSocket(w http.ResponseWriter, r *http.Request) {
 	if token != "" && a.Store != nil {
 		if p, err := a.Store.PlayerBySession(r.Context(), token); err == nil {
 			name = p.Nickname
+			wallet = storeWallet{a, p.ID}
 		}
 	}
 	// Партия длится долго: снимаем таймауты чтения/записи HTTP-сервера (30 с),
@@ -55,7 +58,9 @@ func (a *API) gameSocket(w http.ResponseWriter, r *http.Request) {
 	c.SetReadLimit(4 << 10)
 
 	ctx := r.Context()
-	err = game.NewTable(wsConn{c}, name, game.DefaultTiming).Run(ctx)
+	table := game.NewTable(wsConn{c}, name, game.DefaultTiming)
+	table.Wallet = wallet
+	err = table.Run(ctx)
 	switch {
 	case err == nil, errors.Is(err, context.Canceled):
 	case websocket.CloseStatus(err) == websocket.StatusNormalClosure, websocket.CloseStatus(err) == websocket.StatusGoingAway:
@@ -63,4 +68,21 @@ func (a *API) gameSocket(w http.ResponseWriter, r *http.Request) {
 		slog.Info("game socket closed", "err", err)
 	}
 	c.Close(websocket.StatusNormalClosure, "")
+}
+
+// storeWallet — баланс игрока в базе для ставок за столом.
+type storeWallet struct {
+	a  *API
+	id int64
+}
+
+func (w storeWallet) Change(ctx context.Context, delta int64, reason, ref string) (int64, error) {
+	// списание/выигрыш не должны оборваться вместе с соединением
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	bal, err := w.a.Store.AdjustChips(ctx, w.id, delta, reason, ref)
+	if errors.Is(err, store.ErrInsufficientChips) {
+		return 0, game.ErrNoChips
+	}
+	return bal, err
 }

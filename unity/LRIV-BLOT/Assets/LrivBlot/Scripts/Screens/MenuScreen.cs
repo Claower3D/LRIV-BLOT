@@ -41,7 +41,7 @@ namespace LrivBlot.Screens
             BuildHero(stageRt);
 
 
-            MenuButton(stageRt, "Play", "menu-btn-play", 835, 190, 1500, 378, 0, () => App.Show<TableScreen>(), breathe: true);
+            MenuButton(stageRt, "Play", "menu-btn-play", 835, 190, 1500, 378, 0, () => App.Show<PlayScreen>(), breathe: true);
             MenuButton(stageRt, "Tournament", "menu-btn-tour", 865, 375, 1500, 560, 1, () => App.Toast("Турниры откроются совсем скоро"));
             MenuButton(stageRt, "Settings", "menu-btn-settings", 875, 560, 1500, 748, 2, () => App.Show<SettingsScreen>());
 

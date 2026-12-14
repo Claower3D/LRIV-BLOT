@@ -14,6 +14,9 @@ namespace LrivBlot.Table
     /// </summary>
     public class TableScreen : ScreenBase
     {
+        /// ставка, выбранная на экране «Играть» (0 — тренировка)
+        public static long Stake;
+
         const float HandCardW = 150, TrickCardW = 126, BackCardW = 64;
 
         // где на столе лежат карты каждого места (от центра)
@@ -175,9 +178,10 @@ namespace LrivBlot.Table
             waitingForServer = false;
             panelArea.Clear();
 
+            if (s.balance > 0 && Api.Me != null) Api.Me.chips = s.balance;
             if (s.phase == "lobby")
             {
-                socket.StartMatch(Api.Target);
+                if (!startRefused) socket.StartMatch(Api.Target, Stake);
                 return;
             }
 
@@ -190,7 +194,7 @@ namespace LrivBlot.Table
                 if (i != 0) RenderBacks(i, p.cards);
             }
 
-            scoreText.text = $"Мы <color=#fff1bd><b>{s.scores[0]}</b></color>   Они <color=#fff1bd><b>{s.scores[1]}</b></color>\n<size=24><color=#c6a888>партия до {s.target}</color></size>";
+            scoreText.text = $"Мы <color=#fff1bd><b>{s.scores[0]}</b></color>   Они <color=#fff1bd><b>{s.scores[1]}</b></color>\n<size=24><color=#c6a888>партия до {s.target}{(s.stake > 0 ? " · ставка " + PlayScreen.FormatChips(s.stake) : "")}</color></size>";
 
             RenderContract(s);
             RenderBubbles(s);
@@ -222,9 +226,18 @@ namespace LrivBlot.Table
             else if (s.phase == "match_end") ShowMatchEnd(s);
         }
 
+        bool startRefused;
+
         void OnError(string message)
         {
             waitingForServer = false;
+            if (state == null || state.phase == "lobby" || state.phase == "match_end")
+            {
+                // сервер не начал партию (например, не хватает фишек на ставку)
+                startRefused = true;
+                ShowMessage(message, "Другая ставка", () => { socket.Close(); App.Show<PlayScreen>(); });
+                return;
+            }
             App.Toast(message);
         }
 
@@ -548,9 +561,12 @@ namespace LrivBlot.Table
             t.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -200), new Vector2(800, 96));
             string why = s.endedBy == "reverse_capot" ? "\n<size=26><color=#c6a888>Обратный капут — партия окончена досрочно</color></size>"
                 : s.endedBy == "capot_contra" ? "\n<size=26><color=#c6a888>Капут с контрой — партия окончена досрочно</color></size>" : "";
-            var sc = UI.Label(p, $"Мы {s.scores[0]} : {s.scores[1]} Они{why}", Theme.BodyBold, 36, Theme.Text);
+            string chipsLine = s.stake <= 0 ? ""
+                : won ? $"\n<color=#fff1bd><b>+{PlayScreen.FormatChips(s.prize)}</b> фишек</color>"
+                : $"\n<color=#ff8a9a>Ставка {PlayScreen.FormatChips(s.stake)} проиграна</color>";
+            var sc = UI.Label(p, $"Мы {s.scores[0]} : {s.scores[1]} Они{why}{chipsLine}", Theme.BodyBold, 36, Theme.Text);
             sc.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -275), new Vector2(800, 56));
-            var again = UI.Btn(p, "Ещё партию", () => { panelArea.Clear(); comboShown = false; socket.StartMatch(Api.Target); }, UI.BtnStyle.Gold, 34);
+            var again = UI.Btn(p, "Ещё партию", () => { panelArea.Clear(); comboShown = false; socket.StartMatch(Api.Target, Stake); }, UI.BtnStyle.Gold, 34);
             ((RectTransform)again.transform).Place(new Vector2(.5f, 0), new Vector2(-200, 40), new Vector2(360, 86), new Vector2(.5f, 0));
             var menu = UI.Btn(p, "В меню", Leave, UI.BtnStyle.Ghost, 34);
             ((RectTransform)menu.transform).Place(new Vector2(.5f, 0), new Vector2(200, 40), new Vector2(360, 86), new Vector2(.5f, 0));

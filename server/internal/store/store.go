@@ -268,6 +268,21 @@ func (s *Store) CreateOrder(ctx context.Context, playerID int64, packageID strin
 	return o, err
 }
 
+// AdjustChips меняет баланс игрока одной транзакцией (ставки за столом).
+// ref уникален: повтор с тем же ref не применится второй раз.
+func (s *Store) AdjustChips(ctx context.Context, playerID, delta int64, reason, ref string) (int64, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	balance, err := credit(ctx, tx, playerID, delta, reason, ref)
+	if err != nil {
+		return 0, err
+	}
+	return balance, tx.Commit(ctx)
+}
+
 // MarkOrderPaid помечает заказ оплаченным и начисляет фишки. Безопасно вызывать
 // повторно (например, при повторном вебхуке платёжки): фишки начислятся один раз.
 func (s *Store) MarkOrderPaid(ctx context.Context, orderID int64, providerRef string) (balance int64, err error) {

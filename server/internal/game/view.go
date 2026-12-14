@@ -66,6 +66,9 @@ type View struct {
 	Scores     [2]int        `json:"scores"`
 	Target     int           `json:"target"`
 	Winner     int           `json:"winner"`
+	Stake      int64         `json:"stake"`
+	Prize      int64         `json:"prize"`             // сколько получит пара игрока за победу
+	Balance    int64         `json:"balance,omitempty"` // баланс фишек после ставки/выигрыша (-1 не отправляется)
 	Legal      LegalView     `json:"legal"`
 }
 
@@ -74,6 +77,10 @@ func (t *Table) view() View {
 		Hand: []blot.Card{}, Bids: []blot.Bid{}, Trick: []blot.Played{}, LastTrick: []blot.Played{}, Combos: []blot.Combo{}, BelaSeats: []int{}}
 	for s := 0; s < 4; s++ {
 		v.Players[s] = PlayerView{Name: t.names[s], Bot: s != HumanSeat, Team: blot.Team(s)}
+	}
+	v.Stake, v.Prize = t.stake, t.stake*WinMultiplier
+	if t.balance >= 0 {
+		v.Balance = t.balance
 	}
 	m := t.match
 	if m == nil {

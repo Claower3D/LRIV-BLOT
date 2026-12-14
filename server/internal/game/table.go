@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"time"
@@ -36,7 +37,27 @@ type Conn interface {
 	Write(ctx context.Context, data []byte) error
 }
 
+// Stakes — допустимые ставки за стол против ботов (в фишках). 0 — тренировка.
+var Stakes = []int64{0, 500, 2_000, 10_000, 50_000}
+
+// WinMultiplier — во сколько раз больше ставки получает пара-победитель.
+const WinMultiplier = 2
+
+// Wallet — баланс игрока для ставок. nil — гость, играет только без ставки.
+type Wallet interface {
+	// Change меняет баланс на delta и возвращает новый; ошибка ErrNoChips — фишек не хватает.
+	Change(ctx context.Context, delta int64, reason, ref string) (int64, error)
+}
+
+var ErrNoChips = errors.New("недостаточно фишек для этой ставки")
+
 type Table struct {
+	Wallet  Wallet
+	stake   int64
+	paid    bool // ставка списана, выигрыш ещё не выдан
+	balance int64
+	matchNo int
+	id      string
 	conn    Conn
 	timing  Timing
 	names   [4]string
@@ -54,6 +75,7 @@ type clientMsg struct {
 	Trump  string `json:"trump"`
 	Kind   string `json:"kind"` // normal | capot | kananch
 	Card   string `json:"card"`
+	Stake  int64  `json:"stake"`
 }
 
 func NewTable(conn Conn, playerName string, timing Timing) *Table {
@@ -63,6 +85,8 @@ func NewTable(conn Conn, playerName string, timing Timing) *Table {
 		conn: conn, timing: timing, rng: rng,
 		names: [4]string{playerName, n[0], n[1], n[2]},
 		in:    make(chan clientMsg, 8), readErr: make(chan error, 1),
+		id:      fmt.Sprintf("%x", rng.Uint64()),
+		balance: -1,
 	}
 }
 
@@ -80,7 +104,12 @@ func (t *Table) Run(ctx context.Context) error {
 				return err
 			}
 			if msg != nil && msg.T == "start" {
-				t.startMatch(msg.Target)
+				if err := t.startMatch(ctx, msg.Target, msg.Stake); err != nil {
+					if err := t.sendError(ctx, err.Error()); err != nil {
+						return err
+					}
+					continue
+				}
 				if err := t.send(ctx); err != nil {
 					return err
 				}
@@ -93,10 +122,58 @@ func (t *Table) Run(ctx context.Context) error {
 	}
 }
 
-func (t *Table) startMatch(target int) {
+func validStake(s int64) bool {
+	for _, v := range Stakes {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// startMatch начинает партию; ставка списывается сразу.
+func (t *Table) startMatch(ctx context.Context, target int, stake int64) error {
+	if !validStake(stake) {
+		return errors.New("такой ставки нет")
+	}
+	if stake > 0 && t.Wallet == nil {
+		return errors.New("войдите в аккаунт, чтобы играть на фишки")
+	}
+	t.matchNo++
+	if stake > 0 {
+		bal, err := t.Wallet.Change(ctx, -stake, "stake", fmt.Sprintf("table:%s:%d:stake", t.id, t.matchNo))
+		if err != nil {
+			if errors.Is(err, ErrNoChips) {
+				return ErrNoChips
+			}
+			slog.Error("stake debit failed", "err", err)
+			return errors.New("не удалось списать ставку, попробуйте ещё раз")
+		}
+		t.balance = bal
+	}
+	t.stake, t.paid = stake, stake > 0
 	target = blot.DefaultTarget // по правилам партия всегда до 355
 	t.match = blot.NewMatch(target, t.rng)
 	t.event = &Event{Kind: "deal", Seat: t.match.Deal.Dealer}
+	return nil
+}
+
+// settle выдаёт выигрыш, когда партия закончилась победой пары игрока.
+// Вызывается перед каждой отправкой состояния, поэтому итог партии уже несёт новый баланс.
+func (t *Table) settle(ctx context.Context) {
+	if !t.paid || t.match == nil || t.match.Winner < 0 {
+		return
+	}
+	t.paid = false
+	if t.match.Winner != blot.Team(HumanSeat) {
+		return
+	}
+	bal, err := t.Wallet.Change(ctx, t.stake*WinMultiplier, "win", fmt.Sprintf("table:%s:%d:win", t.id, t.matchNo))
+	if err != nil {
+		slog.Error("win credit failed", "err", err, "table", t.id)
+		return
+	}
+	t.balance = bal
 }
 
 // step — один шаг игры: ход бота или ожидание действия игрока.
@@ -270,7 +347,9 @@ func (t *Table) handle(ctx context.Context, msg clientMsg) error {
 			}
 		}
 	case "start":
-		t.startMatch(msg.Target) // начать заново
+		// начать заново: незаконченная партия со ставкой считается проигранной
+		t.paid = false
+		err = t.startMatch(ctx, msg.Target, msg.Stake)
 	case "next", "ping":
 		return nil
 	default:
@@ -323,6 +402,7 @@ func (t *Table) readLoop(ctx context.Context) {
 }
 
 func (t *Table) send(ctx context.Context) error {
+	t.settle(ctx)
 	b, err := json.Marshal(t.view())
 	if err != nil {
 		return err
