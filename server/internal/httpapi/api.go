@@ -46,6 +46,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account-deletion", a.accountDeletion)
 	a.registerAccount(mux)
 	a.registerPassword(mux)
+	mux.HandleFunc("GET /ws/game", a.gameSocket)
 }
 
 func (a *API) health(w http.ResponseWriter, r *http.Request) {
