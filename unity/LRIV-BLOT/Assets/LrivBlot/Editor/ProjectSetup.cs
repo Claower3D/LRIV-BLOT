@@ -64,6 +64,32 @@ namespace LrivBlot.EditorTools
             Debug.Log("LRIV BLOT: проект настроен — сцена Main, Android/iOS, альбомная ориентация, " + AppId);
         }
 
+        [MenuItem("LRIV BLOT/Собрать APK (Android)")]
+        public static void BuildApk()
+        {
+            Apply();
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+            EditorUserBuildSettings.buildAppBundle = false;
+            Directory.CreateDirectory("Builds");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = "Builds/LRIV-BLOT.apk",
+                target = BuildTarget.Android,
+                options = BuildOptions.None
+            });
+            var summary = report.summary;
+            File.WriteAllText("Builds/build-result.txt", summary.result + " " + summary.totalSize + " bytes, errors: " + summary.totalErrors + "\n");
+            if (summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            {
+                Debug.Log("LRIV BLOT: APK готов — " + Path.GetFullPath("Builds/LRIV-BLOT.apk"));
+                EditorUtility.RevealInFinder("Builds/LRIV-BLOT.apk");
+            }
+            else Debug.LogError("LRIV BLOT: сборка не удалась — " + summary.result);
+            if (Application.isBatchMode) EditorApplication.Exit(summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+        }
+
         static void EnsureScene()
         {
             if (!File.Exists(ScenePath))
@@ -95,7 +121,7 @@ namespace LrivBlot.EditorTools
             ti.textureType = TextureImporterType.Default;
             ti.mipmapEnabled = false;
             ti.npotScale = TextureImporterNPOTScale.None;
-            ti.maxTextureSize = 2048;
+            ti.maxTextureSize = 4096;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             ti.alphaIsTransparency = true;
         }

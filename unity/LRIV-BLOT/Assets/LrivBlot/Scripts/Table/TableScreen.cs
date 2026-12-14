@@ -27,7 +27,9 @@ namespace LrivBlot.Table
         RectTransform[] backs = new RectTransform[4];
         Text scoreText, contractText, hintText;
         Image contractSuit;
-        Button contraBtn;
+        Button contraBtn, kananchBtn;
+        bool kananchOpen;            // панель кананча вне очереди открыта
+        string bidKind = "normal";   // normal | capot | kananch
 
         GameSocket socket;
         StateMsg state;
@@ -66,6 +68,11 @@ namespace LrivBlot.Table
             contraBtn = UI.Btn(r, "Контра!", () => { socket.Contra(); contraBtn.gameObject.SetActive(false); }, UI.BtnStyle.Gold, 34);
             ((RectTransform)contraBtn.transform).Place(new Vector2(1, 0), new Vector2(-40, 330), new Vector2(260, 92), new Vector2(1, .5f));
             contraBtn.gameObject.SetActive(false);
+
+            // кананч можно объявить вне очереди
+            kananchBtn = UI.Btn(r, "Кананч", () => { kananchOpen = true; bidKind = "kananch"; panelArea.Clear(); ShowBidPanel(state); }, UI.BtnStyle.Dark, 30);
+            ((RectTransform)kananchBtn.transform).Place(new Vector2(1, 0), new Vector2(-40, 440), new Vector2(260, 84), new Vector2(1, .5f));
+            kananchBtn.gameObject.SetActive(false);
 
             socket.OnState += OnState;
             socket.OnError += OnError;
@@ -191,6 +198,12 @@ namespace LrivBlot.Table
             RenderTrick(s);
 
             contraBtn.gameObject.SetActive(s.legal != null && s.legal.canContra);
+            bool myBidTurn = s.phase == "bidding" && s.legal != null && s.legal.minBid + s.legal.capotBid > 0;
+            bool canKananch = s.phase == "bidding" && s.legal != null && s.legal.kananchBid > 0;
+            if (!canKananch) kananchOpen = false;
+            kananchBtn.gameObject.SetActive(canKananch && !myBidTurn && !kananchOpen);
+            if (s.@event != null && s.@event.kind == "redeal")
+                App.Toast(s.@event.reason == "sevens" ? "Четыре семёрки — пересдача" : "Все спасовали — пересдача");
             hintText.text = s.phase == "play" && s.turn == 0 ? "Ваш ход" : "";
 
             if (s.phase == "play" && !comboShown && s.combos != null && s.combos.Length > 0)
@@ -203,7 +216,7 @@ namespace LrivBlot.Table
             if (s.phase == "bidding")
             {
                 if (s.legal.canRecontra) ShowRecontra(s);
-                else if (s.legal.minBid > 0) ShowBidPanel(s);
+                else if (s.legal.minBid + s.legal.capotBid > 0 || (kananchOpen && s.legal.kananchBid > 0)) ShowBidPanel(s);
             }
             else if (s.phase == "done" && s.result != null && s.result.score != null && s.result.score.Length == 2) ShowResult(s);
             else if (s.phase == "match_end") ShowMatchEnd(s);
@@ -243,18 +256,26 @@ namespace LrivBlot.Table
             panel.SetActive(has);
             if (!has) return;
             var c = s.contract;
-            bool nt = c.trump == "NT";
-            contractSuit.gameObject.SetActive(!nt);
-            if (!nt)
+            bool suit = c.trump.Length == 1;
+            contractSuit.gameObject.SetActive(suit);
+            if (suit)
             {
                 contractSuit.sprite = Theme.Suit(c.trump[0]);
                 contractSuit.color = Theme.SuitColor(c.trump[0]);
             }
-            string value = c.capot ? "Капот" : c.value.ToString();
+            string value = KindName(c.kind, c.value);
+            string game = suit ? "" : " " + UI.SuitName(c.trump);
             string dbl = c.@double == 1 ? "  <color=#ff8a9a>контра</color>" : c.@double == 2 ? "  <color=#ff8a9a>реконтра</color>" : "";
             string who = c.seat % 2 == 0 ? "у нас" : "у них";
-            contractText.text = $"<size=40><b>{value}</b></size> {(nt ? "бой" : "")}{dbl}\n<size=24><color=#c6a888>{s.players[c.seat].name} · {who}</color></size>";
+            contractText.text = $"<size=40><b>{value}</b></size>{game}{dbl}\n<size=24><color=#c6a888>{s.players[c.seat].name} · {who}</color></size>";
         }
+
+        static string KindName(string kind, int value) => kind switch
+        {
+            "capot" => "Капут " + value,
+            "kananch" => "Кананч " + value,
+            _ => value.ToString()
+        };
 
         void RenderBubbles(StateMsg s)
         {
@@ -267,7 +288,7 @@ namespace LrivBlot.Table
                     "pass" => "Пас",
                     "contra" => "Контра!",
                     "recontra" => "Реконтра!",
-                    _ => (b.value >= 25 ? "Капот" : b.value.ToString()) + " " + UI.SuitName(b.trump)
+                    _ => KindName(b.kind, b.value) + " " + UI.SuitName(b.trump)
                 };
                 bubbles[b.seat].text = text;
                 bubbles[b.seat].transform.parent.gameObject.SetActive(true);
@@ -387,10 +408,11 @@ namespace LrivBlot.Table
             foreach (var c in s.combos)
             {
                 bool counts = s.comboTeam == c.seat % 2;
-                string kind = c.kind switch { "terz" => "терц", "fifty" => "полтинник", "hundred" => "сотня", "four" => "каре", _ => c.kind };
+                string kind = c.kind switch { "terz" => "терц", "fifty" => "50", "hundred" => "100", "four" => "четвёрка", _ => c.kind };
                 parts.Add($"{s.players[c.seat].name}: {kind} {c.points}{(counts ? "" : " (не засчитан)")}");
             }
-            if (s.belaSeat >= 0) parts.Add($"{s.players[s.belaSeat].name}: бела 20");
+            if (s.belaSeats != null)
+                foreach (var b in s.belaSeats) parts.Add($"{s.players[b].name}: блот-реблот 20");
             if (parts.Count > 0) App.Toast(string.Join("   ·   ", parts), 3.5f);
         }
 
@@ -398,36 +420,60 @@ namespace LrivBlot.Table
 
         void ShowBidPanel(StateMsg s)
         {
-            if (bidValue < s.legal.minBid || bidValue > s.legal.maxBid) bidValue = s.legal.minBid;
+            var L = s.legal;
+            bool myTurn = L.minBid + L.capotBid > 0;
+            if (!myTurn) bidKind = "kananch";
+            int MinFor(string k) => k == "capot" ? L.capotBid : k == "kananch" ? L.kananchBid : L.minBid;
+            if (MinFor(bidKind) == 0) bidKind = L.minBid > 0 ? "normal" : L.capotBid > 0 ? "capot" : "kananch";
+            int min = MinFor(bidKind);
+            if (bidValue < min || bidValue > L.maxBid) bidValue = min;
+
             var p = UI.Panel(panelArea, "BidPanel", 32);
-            p.Place(new Vector2(.5f, 0), new Vector2(0, 410), new Vector2(1160, 210));
+            p.Place(new Vector2(.5f, 0), new Vector2(0, 420), new Vector2(1200, 230));
 
-            var minus = UI.Btn(p, "−", () => { bidValue = Mathf.Max(s.legal.minBid, bidValue - 1); Refresh(); }, UI.BtnStyle.Ghost, 44);
-            ((RectTransform)minus.transform).Place(new Vector2(0, 1), new Vector2(40, -30), new Vector2(84, 76), new Vector2(0, 1));
+            // число
+            var minus = UI.Btn(p, "−", () => { bidValue = Mathf.Max(min, bidValue - 1); Refresh(); }, UI.BtnStyle.Ghost, 44);
+            ((RectTransform)minus.transform).Place(new Vector2(0, 1), new Vector2(36, -26), new Vector2(84, 76), new Vector2(0, 1));
             var val = UI.Label(p, bidValue.ToString(), Theme.Display, 60, Theme.GoldHi);
-            val.rectTransform.Place(new Vector2(0, 1), new Vector2(170, -68), new Vector2(110, 80));
-            var plus = UI.Btn(p, "+", () => { bidValue = Mathf.Min(s.legal.maxBid, bidValue + 1); Refresh(); }, UI.BtnStyle.Ghost, 44);
-            ((RectTransform)plus.transform).Place(new Vector2(0, 1), new Vector2(230, -30), new Vector2(84, 76), new Vector2(0, 1));
+            val.rectTransform.Place(new Vector2(0, 1), new Vector2(166, -64), new Vector2(110, 80));
+            var plus = UI.Btn(p, "+", () => { bidValue = Mathf.Min(L.maxBid, bidValue + 1); Refresh(); }, UI.BtnStyle.Ghost, 44);
+            ((RectTransform)plus.transform).Place(new Vector2(0, 1), new Vector2(226, -26), new Vector2(84, 76), new Vector2(0, 1));
 
+            // козырь: масти, бой, все козыря
             string[] suits = { "S", "H", "D", "C" };
             for (int i = 0; i < 4; i++)
             {
                 string su = suits[i];
                 var b = UI.Btn(p, "", () => { bidTrump = su; Refresh(); }, bidTrump == su ? UI.BtnStyle.Gold : UI.BtnStyle.Dark, 30);
-                ((RectTransform)b.transform).Place(new Vector2(0, 1), new Vector2(360 + i * 104, -30), new Vector2(92, 76), new Vector2(0, 1));
+                ((RectTransform)b.transform).Place(new Vector2(0, 1), new Vector2(340 + i * 100, -26), new Vector2(90, 76), new Vector2(0, 1));
                 var icon = UI.Img(b.transform, Theme.Suit(su[0]), bidTrump == su ? Theme.SuitColor(su[0]) : (su == "H" || su == "D" ? Theme.Hex("#ff6b7f") : Color.white), "Suit");
                 icon.rectTransform.Place(new Vector2(.5f, .5f), Vector2.zero, new Vector2(46, 46));
             }
-            var boy = UI.Btn(p, "Бой", () => { bidTrump = "NT"; Refresh(); }, bidTrump == "NT" ? UI.BtnStyle.Gold : UI.BtnStyle.Dark, 30);
-            ((RectTransform)boy.transform).Place(new Vector2(0, 1), new Vector2(780, -30), new Vector2(120, 76), new Vector2(0, 1));
-            var capot = UI.Btn(p, "Капот", () => Act(() => socket.Bid(s.legal.capotBid, bidTrump)), UI.BtnStyle.Dark, 28);
-            ((RectTransform)capot.transform).Place(new Vector2(0, 1), new Vector2(915, -30), new Vector2(200, 76), new Vector2(0, 1));
+            var boy = UI.Btn(p, "Бой", () => { bidTrump = "NT"; Refresh(); }, bidTrump == "NT" ? UI.BtnStyle.Gold : UI.BtnStyle.Dark, 28);
+            ((RectTransform)boy.transform).Place(new Vector2(0, 1), new Vector2(746, -26), new Vector2(120, 76), new Vector2(0, 1));
+            var all = UI.Btn(p, "Все козыря", () => { bidTrump = "AT"; Refresh(); }, bidTrump == "AT" ? UI.BtnStyle.Gold : UI.BtnStyle.Dark, 26);
+            ((RectTransform)all.transform).Place(new Vector2(0, 1), new Vector2(876, -26), new Vector2(288, 76), new Vector2(0, 1));
 
-            string label = $"Заявить {bidValue} {UI.SuitName(bidTrump)}";
-            var go = UI.Btn(p, label, () => Act(() => socket.Bid(bidValue, bidTrump)), UI.BtnStyle.Gold, 32);
-            ((RectTransform)go.transform).Place(new Vector2(0, 0), new Vector2(40, 26), new Vector2(620, 80), new Vector2(0, 0));
-            var pass = UI.Btn(p, "Пас", () => Act(socket.Pass), UI.BtnStyle.Ghost, 32);
-            ((RectTransform)pass.transform).Place(new Vector2(1, 0), new Vector2(-40, 26), new Vector2(420, 80), new Vector2(1, 0));
+            // вид заявки
+            string[] kinds = { "normal", "capot", "kananch" };
+            string[] kindNames = { "Обычная", "Капут", "Кананч" };
+            for (int i = 0; i < 3; i++)
+            {
+                string k = kinds[i];
+                bool allowed = MinFor(k) > 0;
+                var kb = UI.Btn(p, kindNames[i], () => { bidKind = k; Refresh(); }, bidKind == k ? UI.BtnStyle.Gold : UI.BtnStyle.Dark, 26);
+                ((RectTransform)kb.transform).Place(new Vector2(0, 0), new Vector2(36 + i * 160, 24), new Vector2(150, 76), new Vector2(0, 0));
+                kb.interactable = allowed;
+                if (!allowed) foreach (var g in kb.GetComponentsInChildren<Graphic>()) g.color = new Color(g.color.r, g.color.g, g.color.b, .35f);
+            }
+
+            string label = $"Заявить {KindName(bidKind, bidValue)} {UI.SuitName(bidTrump)}";
+            var go = UI.Btn(p, label, () => { kananchOpen = false; Act(() => socket.Bid(bidValue, bidTrump, bidKind)); }, UI.BtnStyle.Gold, 28);
+            ((RectTransform)go.transform).Place(new Vector2(0, 0), new Vector2(530, 24), new Vector2(400, 76), new Vector2(0, 0));
+            var pass = myTurn
+                ? UI.Btn(p, "Пас", () => Act(socket.Pass), UI.BtnStyle.Ghost, 30)
+                : UI.Btn(p, "Отмена", () => { kananchOpen = false; bidKind = "normal"; panelArea.Clear(); OnState(state); }, UI.BtnStyle.Ghost, 30);
+            ((RectTransform)pass.transform).Place(new Vector2(1, 0), new Vector2(-36, 24), new Vector2(220, 76), new Vector2(1, 0));
 
             void Refresh() { panelArea.Clear(); ShowBidPanel(state); }
         }
@@ -458,7 +504,10 @@ namespace LrivBlot.Table
             bool ours = r.bidderTeam == 0;
             var p = UI.Panel(panelArea, "Result", 36);
             p.Place(new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(860, 560));
-            string title = r.made ? (r.capot ? "Капот!" : "Контракт выполнен") : "Внутри!";
+            string title = r.reverseCapot ? "Обратный капут!"
+                : r.made && r.kananch ? "Кананч!"
+                : r.made && r.capot ? "Капут!"
+                : r.made ? "Контракт выполнен" : "Контракт провален";
             string who = ours ? "Наш контракт" : "Контракт соперников";
             var tt = UI.Label(p, title, Theme.Display, 60, r.made == ours ? Theme.GoldHi : Theme.Hex("#ff8a9a"));
             tt.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -70), new Vector2(800, 80));
@@ -466,7 +515,7 @@ namespace LrivBlot.Table
             sub.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -130), new Vector2(800, 44));
 
             // таблица: строка × (название, мы, они)
-            string[] names = { "", "Очки во взятках", "Комбинации", "Записываем" };
+            string[] names = { "", "Очки во взятках", "Бонусы", "Записываем" };
             int[][] vals = { null, r.cardPoints, r.comboPoints, r.score };
             for (int row = 0; row < names.Length; row++)
             {
@@ -497,7 +546,9 @@ namespace LrivBlot.Table
             chips.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -90), new Vector2(128, 104));
             var t = UI.Label(p, won ? "Победа!" : "Поражение", Theme.Display, 72, won ? Theme.GoldHi : Theme.Hex("#ff8a9a"));
             t.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -200), new Vector2(800, 96));
-            var sc = UI.Label(p, $"Мы {s.scores[0]} : {s.scores[1]} Они", Theme.BodyBold, 36, Theme.Text);
+            string why = s.endedBy == "reverse_capot" ? "\n<size=26><color=#c6a888>Обратный капут — партия окончена досрочно</color></size>"
+                : s.endedBy == "capot_contra" ? "\n<size=26><color=#c6a888>Капут с контрой — партия окончена досрочно</color></size>" : "";
+            var sc = UI.Label(p, $"Мы {s.scores[0]} : {s.scores[1]} Они{why}", Theme.BodyBold, 36, Theme.Text);
             sc.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -275), new Vector2(800, 56));
             var again = UI.Btn(p, "Ещё партию", () => { panelArea.Clear(); comboShown = false; socket.StartMatch(Api.Target); }, UI.BtnStyle.Gold, 34);
             ((RectTransform)again.transform).Place(new Vector2(.5f, 0), new Vector2(-200, 40), new Vector2(360, 86), new Vector2(.5f, 0));

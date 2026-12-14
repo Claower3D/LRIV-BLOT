@@ -184,7 +184,7 @@ namespace LrivBlot
 
         public static string SuitName(string trump) => trump switch
         {
-            "S" => "пики", "H" => "черви", "D" => "бубны", "C" => "трефы", "NT" => "бой", _ => trump
+            "S" => "пики", "H" => "черви", "D" => "бубны", "C" => "трефы", "NT" => "бой", "AT" => "все козыря", _ => trump
         };
     }
 }

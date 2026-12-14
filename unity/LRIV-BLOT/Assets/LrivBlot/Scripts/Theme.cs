@@ -62,6 +62,18 @@ namespace LrivBlot
             return s;
         }
 
+        /// Картинка с неизменяемыми краями (9-slice): border = слева, снизу, справа, сверху в пикселях.
+        public static Sprite ImageSliced(string name, Vector4 border)
+        {
+            var key = name + "#" + border;
+            if (imageCache.TryGetValue(key, out var s)) return s;
+            var tex = Resources.Load<Texture2D>("Images/" + name);
+            if (tex == null) return null;
+            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, border);
+            imageCache[key] = s;
+            return s;
+        }
+
         // ---------- Процедурные спрайты ----------
         static readonly Dictionary<string, Sprite> cache = new();
 

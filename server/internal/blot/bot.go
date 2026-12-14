@@ -4,24 +4,28 @@ import "slices"
 
 // Простой, но разумный бот. Он видит только свою руку и открытые карты на столе.
 
-// estimate — примерно сколько малых очков пара возьмёт с этим козырем.
+// estimate — примерно сколько очков пара возьмёт с этим контрактом.
 func estimate(hand []Card, trump Suit) int {
 	est := 0
 	trumps := 0
 	for _, c := range hand {
-		if trump != NoTrump && c.Suit == trump {
+		if IsTrump(c, trump) {
 			trumps++
 			switch c.Rank {
 			case RJ:
 				est += 32
 			case R9:
-				est += 22
+				if slices.Contains(hand, Card{c.Suit, RJ}) {
+					est += 24
+				} else {
+					est += 12
+				}
 			case RA:
-				est += 14
+				est += 12
 			case R10:
-				est += 10
+				est += 8
 			default:
-				est += 6
+				est += 4
 			}
 			continue
 		}
@@ -40,8 +44,11 @@ func estimate(hand []Card, trump Suit) int {
 			}
 		}
 	}
-	if trump != NoTrump && trumps < 3 {
+	switch {
+	case trump >= 0 && trumps < 3:
 		est -= 15 // мало козырей — опасно заказывать
+	case trump == AllTrumps:
+		est -= 45 // во «всех козырях» без валетов не выиграть
 	}
 	for _, cb := range FindCombos(0, hand, trump) {
 		est += cb.Points
@@ -49,30 +56,47 @@ func estimate(hand []Card, trump Suit) int {
 	return est + 28 // вклад партнёра в среднем
 }
 
-// BotBid — что бот говорит в базаре: заявку (value>0), контру/реконтру или пас.
-func (d *Deal) BotBid(seat int) (action string, value int, trump Suit) {
+// capotChance — уверенность, что пара возьмёт все взятки (очень сильная рука).
+func capotChance(hand []Card, trump Suit) bool {
+	if trump < 0 {
+		return false
+	}
+	strong := 0
+	for _, c := range hand {
+		if (c.Suit == trump && (c.Rank == RJ || c.Rank == R9 || c.Rank == RA)) || (c.Suit != trump && c.Rank == RA) {
+			strong++
+		}
+	}
+	return strong >= 7
+}
+
+// BotBid — что бот говорит в базаре.
+func (d *Deal) BotBid(seat int) (action string, value int, trump Suit, kind Kind) {
 	hand := d.Hands[seat]
 	if d.awaitRe {
-		if estimate(hand, d.Contract.Trump) >= d.Contract.Value*10+30 {
-			return "recontra", 0, 0
+		if d.CanRecontra(seat) && estimate(hand, d.Contract.Trump) >= d.Contract.Value*10+40 && d.Contract.Kind == KindNormal {
+			return "recontra", 0, 0, ""
 		}
-		return "pass", 0, 0
+		return "pass", 0, 0, ""
 	}
-	// контра: соперник заказал, а у нас его старшие козыри
-	if d.CanContra(seat) && d.Contract.Trump != NoTrump {
-		tr := d.Contract.Trump
+	// контра: соперник заказал, а у нас его старшие козыри (или против капута — туз)
+	if d.CanContra(seat) {
+		c := d.Contract
 		strong := 0
-		for _, c := range hand {
-			if c.Suit == tr && (c.Rank == RJ || c.Rank == R9 || c.Rank == RA) {
+		for _, x := range hand {
+			if IsTrump(x, c.Trump) && (x.Rank == RJ || x.Rank == R9) {
+				strong++
+			}
+			if c.Trump == NoTrump && x.Rank == RA {
 				strong++
 			}
 		}
-		if strong >= 2 && d.Contract.Value >= 10 {
-			return "contra", 0, 0
+		if (c.Kind == KindNormal && strong >= 2 && c.Value >= 10) || (c.Kind != KindNormal && strong >= 1) {
+			return "contra", 0, 0, ""
 		}
 	}
 	if seat != d.Turn {
-		return "", 0, 0
+		return "", 0, 0, ""
 	}
 	best, bestTrump := 0, Spades
 	for s := Spades; s <= Clubs; s++ {
@@ -83,25 +107,34 @@ func (d *Deal) BotBid(seat int) (action string, value int, trump Suit) {
 	if e := estimate(hand, NoTrump) - 20; e > best {
 		best, bestTrump = e, NoTrump
 	}
-	maxBid := best / 10
-	if maxBid > 16 {
-		maxBid = 16
+	if e := estimate(hand, AllTrumps); e > best+40 {
+		best, bestTrump = e, AllTrumps
 	}
-	min := d.MinNextBid()
+	if capotChance(hand, bestTrump) {
+		if min := d.MinBidFor(KindCapot); min > 0 && min <= 16 {
+			return "bid", min, bestTrump, KindCapot
+		}
+	}
+	maxBid := best / 10
+	if maxBid > TotalSai(bestTrump) {
+		maxBid = TotalSai(bestTrump)
+	}
+	min := d.MinBidFor(KindNormal)
 	partnerHolds := d.Contract != nil && Team(d.Contract.Seat) == Team(seat)
 	switch {
 	case min == 0 || maxBid < min:
-		return "pass", 0, 0
+		return "pass", 0, 0, ""
 	case partnerHolds && maxBid < min+2: // не перебиваем партнёра без запаса
-		return "pass", 0, 0
+		return "pass", 0, 0, ""
 	}
-	return "bid", min, bestTrump
+	return "bid", min, bestTrump, KindNormal
 }
 
 // BotCard — каким ходом бот кладёт карту.
 func (d *Deal) BotCard(seat int) Card {
 	legal := d.LegalCards(seat)
 	tr := d.Contract.Trump
+	isT := func(c Card) bool { return tr >= 0 && c.Suit == tr }
 	cheapest := func(cs []Card) Card {
 		return slices.MinFunc(cs, func(a, b Card) int {
 			if pa, pb := Points(a, tr), Points(b, tr); pa != pb {
@@ -113,7 +146,7 @@ func (d *Deal) BotCard(seat int) Card {
 	richest := func(cs []Card) Card {
 		return slices.MaxFunc(cs, func(a, b Card) int {
 			// козыри при сбросе бережём
-			ta, tb := a.Suit == tr, b.Suit == tr
+			ta, tb := isT(a), isT(b)
 			if ta != tb {
 				if ta {
 					return -1
@@ -126,25 +159,34 @@ func (d *Deal) BotCard(seat int) Card {
 	if len(legal) == 1 {
 		return legal[0]
 	}
+	// партнёр заказал кананч — все взятки должен взять он сам
+	kananchPartner := d.Contract.Kind == KindKananch && d.Contract.Seat != seat && Team(d.Contract.Seat) == Team(seat)
 
 	// первый ход во взятке
 	if len(d.Trick) == 0 {
 		myTeamDeclared := Team(d.Contract.Seat) == Team(seat)
-		if tr != NoTrump && myTeamDeclared {
+		if tr >= 0 && myTeamDeclared {
 			for _, c := range legal {
 				if c.Suit == tr && c.Rank == RJ {
 					return c // вытягиваем козыри старшим
 				}
 			}
 		}
+		if tr == AllTrumps {
+			for _, c := range legal {
+				if c.Rank == RJ {
+					return c
+				}
+			}
+		}
 		for _, c := range legal {
-			if c.Rank == RA && c.Suit != tr {
+			if c.Rank == RA && !isT(c) && tr != AllTrumps {
 				return c
 			}
 		}
 		var plain []Card
 		for _, c := range legal {
-			if c.Suit != tr {
+			if !isT(c) {
 				plain = append(plain, c)
 			}
 		}
@@ -158,12 +200,18 @@ func (d *Deal) BotCard(seat int) Card {
 	lead := d.Trick[0].Card.Suit
 	last := len(d.Trick) == 3
 	if Team(w.Seat) == Team(seat) {
+		if kananchPartner {
+			return cheapest(legal)
+		}
 		// взятка у партнёра: если она надёжна — добавим очков, иначе сбросим мелочь
-		safe := last || (w.Card.Suit == tr && Power(w.Card, tr) >= 5) || (w.Card.Suit != tr && w.Card.Rank == RA)
+		safe := last || (IsTrump(w.Card, tr) && Power(w.Card, tr) >= 5) || (!IsTrump(w.Card, tr) && w.Card.Rank == RA)
 		if safe {
 			return richest(legal)
 		}
 		return cheapest(legal)
+	}
+	if kananchPartner {
+		return cheapest(legal) // бьёт только сам заказавший
 	}
 	var winners []Card
 	for _, c := range legal {
@@ -176,9 +224,9 @@ func (d *Deal) BotCard(seat int) Card {
 		for _, p := range d.Trick {
 			trickPts += Points(p.Card, tr)
 		}
-		if last || trickPts >= 10 || len(d.Trick) >= 2 {
+		if last || trickPts >= 10 || len(d.Trick) >= 2 || d.Contract.Kind != KindNormal {
 			return slices.MinFunc(winners, func(a, b Card) int { // берём самой дешёвой из бьющих
-				if ta, tb := a.Suit == tr, b.Suit == tr; ta != tb {
+				if ta, tb := isT(a), isT(b); ta != tb {
 					if ta {
 						return 1
 					}

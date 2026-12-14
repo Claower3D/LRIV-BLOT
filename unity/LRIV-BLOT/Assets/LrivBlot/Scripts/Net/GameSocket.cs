@@ -93,7 +93,8 @@ namespace LrivBlot.Net
 
         // ---------- Действия игрока (docs/PROTOCOL.md) ----------
         public void StartMatch(int target) => Send("{\"t\":\"start\",\"target\":" + target + "}");
-        public void Bid(int value, string trump) => Send("{\"t\":\"bid\",\"value\":" + value + ",\"trump\":\"" + trump + "\"}");
+        public void Bid(int value, string trump, string kind = "normal") =>
+            Send("{\"t\":\"bid\",\"value\":" + value + ",\"trump\":\"" + trump + "\",\"kind\":\"" + kind + "\"}");
         public void Pass() => Send("{\"t\":\"pass\"}");
         public void Contra() => Send("{\"t\":\"contra\"}");
         public void Recontra() => Send("{\"t\":\"recontra\"}");

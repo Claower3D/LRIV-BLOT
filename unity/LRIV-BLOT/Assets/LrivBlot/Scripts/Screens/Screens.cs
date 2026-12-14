@@ -1,4 +1,5 @@
 using System.Collections;
+using LrivBlot.Fx;
 using LrivBlot.Net;
 using LrivBlot.Table;
 using UnityEngine;
@@ -6,80 +7,6 @@ using UnityEngine.UI;
 
 namespace LrivBlot.Screens
 {
-    /// Заставка: баннер LRIV BLOT, полоска загрузки в чёрной плашке баннера.
-    public class SplashScreen : ScreenBase
-    {
-        public override void Build(RectTransform root)
-        {
-            var pic = UI.Cover(root, Theme.Image("banner"));
-            // плашка на баннере: x 25–76 %, y 74.5–84 % от верха
-            var bar = UI.Node("Progress", pic.transform);
-            bar.anchorMin = new Vector2(.285f, 1 - .815f);
-            bar.anchorMax = new Vector2(.715f, 1 - .77f);
-            bar.offsetMin = bar.offsetMax = Vector2.zero;
-            var track = UI.Img(bar, Theme.RoundRect(20), new Color(0, 0, 0, .35f), "Track");
-            track.rectTransform.Stretch();
-            var fill = UI.Img(bar, Theme.GoldPill(), Color.white, "Fill");
-            fill.rectTransform.anchorMin = Vector2.zero;
-            fill.rectTransform.anchorMax = new Vector2(0, 1);
-            fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
-            StartCoroutine(Load(fill.rectTransform));
-        }
-
-        IEnumerator Load(RectTransform fill)
-        {
-            // рисуем карты и стол заранее, чтобы стол открывался мгновенно
-            var warm = new System.Func<Sprite>[] { Theme.CardFace, Theme.CardBack, Theme.Table, () => Theme.Suit('S'),
-                () => Theme.Suit('H'), () => Theme.Suit('D'), () => Theme.Suit('C'), () => Theme.Chip("yellow") };
-            for (int i = 0; i < warm.Length; i++)
-            {
-                warm[i]();
-                fill.anchorMax = new Vector2((i + 1f) / warm.Length, 1);
-                yield return null;
-            }
-            yield return new WaitForSeconds(.4f);
-            App.Show<MenuScreen>();
-        }
-    }
-
-    /// Главное меню — точно по макету: кнопки нарисованы на картинке,
-    /// поверх них лежат невидимые кнопки.
-    public class MenuScreen : ScreenBase
-    {
-        Text account;
-
-        public override void Build(RectTransform root)
-        {
-            var pic = UI.Cover(root, Theme.Image("main-menu"));
-            UI.Hotspot(pic.transform, new Rect(.553f, .245f, .367f, .135f), Play, "Играть");
-            UI.Hotspot(pic.transform, new Rect(.56f, .445f, .355f, .14f), () => App.Toast("Турниры откроются совсем скоро"), "Турнир");
-            UI.Hotspot(pic.transform, new Rect(.56f, .65f, .355f, .14f), () => App.Show<SettingsScreen>(), "Настройки");
-
-            // аккаунт в правом верхнем углу
-            var accBtn = UI.Btn(root, "", OpenAccount, UI.BtnStyle.Dark, 28);
-            ((RectTransform)accBtn.transform).Place(new Vector2(1, 1), new Vector2(-24, -24), new Vector2(460, 76), new Vector2(1, 1));
-            account = accBtn.GetComponentInChildren<Text>();
-            Refresh();
-            StartCoroutine(Api.RefreshMe(Refresh));
-        }
-
-        void Refresh()
-        {
-            if (account == null) return;
-            account.text = Api.Me != null
-                ? $"{Api.Me.nickname}  ·  <color=#fff1bd>{Api.Me.chips:N0}</color> фишек".Replace(',', ' ')
-                : "Войти в аккаунт";
-        }
-
-        void OpenAccount()
-        {
-            if (Api.Me == null) App.Show<LoginScreen>();
-            else App.Show<SettingsScreen>();
-        }
-
-        void Play() => App.Show<TableScreen>();
-    }
-
     /// Вход в аккаунт сайта (почта и пароль) или игра гостем.
     public class LoginScreen : ScreenBase
     {
@@ -144,21 +71,15 @@ namespace LrivBlot.Screens
         public override void Build(RectTransform root)
         {
             var panel = UI.Panel(root, "SettingsPanel");
-            panel.Place(new Vector2(.5f, .5f), Vector2.zero, new Vector2(1000, 860));
+            panel.Place(new Vector2(.5f, .5f), Vector2.zero, new Vector2(1000, 900));
             var title = UI.Label(panel, "Настройки", Theme.Display, 64, Theme.GoldHi);
             title.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -80), new Vector2(900, 90));
 
-            // Партия до …
-            var tLabel = UI.Label(panel, "Партия до", Theme.BodyBold, 32, Theme.Text, TextAnchor.MiddleLeft);
-            tLabel.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -175), new Vector2(860, 50));
-            int[] targets = { 101, 151, 201, 301 };
-            for (int i = 0; i < targets.Length; i++)
-            {
-                int v = targets[i];
-                var b = UI.Btn(panel, v.ToString(), null, Api.Target == v ? UI.BtnStyle.Gold : UI.BtnStyle.Ghost, 34);
-                b.onClick.AddListener(() => { Api.Target = v; App.Show<SettingsScreen>(); });
-                ((RectTransform)b.transform).Place(new Vector2(.5f, 1), new Vector2(-324 + i * 216, -250), new Vector2(196, 84));
-            }
+            // Партия всегда до 355 (по правилам)
+            var tLabel = UI.Label(panel, "Партия идёт до <color=#fff1bd><b>355</b></color> очков", Theme.BodyBold, 34, Theme.Text, TextAnchor.MiddleLeft);
+            tLabel.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -200), new Vector2(860, 60));
+            var tNote = UI.Label(panel, "Обратный капут сразу проигрывает партию, капут с контрой — сразу выигрывает.", Theme.Body, 26, Theme.Muted, TextAnchor.MiddleLeft);
+            tNote.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -255), new Vector2(860, 50));
 
             // Аккаунт
             var acc = UI.Label(panel, Api.Me != null ? $"Аккаунт: <b>{Api.Me.nickname}</b>" : "Вы играете как гость", Theme.Body, 32, Theme.Text, TextAnchor.MiddleLeft);
@@ -170,19 +91,27 @@ namespace LrivBlot.Screens
             var site = UI.Btn(panel, "Правила на сайте", () => Application.OpenURL(Api.Server + "/rules"), UI.BtnStyle.Ghost, 30);
             ((RectTransform)site.transform).Place(new Vector2(.5f, 1), new Vector2(215, -430), new Vector2(430, 84));
 
+            // Звук
+            var sndLabel = UI.Label(panel, "Звуки", Theme.BodyBold, 32, Theme.Text, TextAnchor.MiddleLeft);
+            sndLabel.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -530), new Vector2(860, 50));
+            var on = UI.Btn(panel, "Вкл", () => { Sfx.Enabled = true; App.Show<SettingsScreen>(); }, Sfx.Enabled ? UI.BtnStyle.Gold : UI.BtnStyle.Ghost, 30);
+            ((RectTransform)on.transform).Place(new Vector2(.5f, 1), new Vector2(110, -530), new Vector2(180, 72));
+            var off = UI.Btn(panel, "Выкл", () => { Sfx.Enabled = false; App.Show<SettingsScreen>(); }, Sfx.Enabled ? UI.BtnStyle.Ghost : UI.BtnStyle.Gold, 30);
+            ((RectTransform)off.transform).Place(new Vector2(.5f, 1), new Vector2(310, -530), new Vector2(180, 72));
+
             // Сервер — для разработки (локальный сервер на компьютере)
             var sLabel = UI.Label(panel, "Сервер игры", Theme.BodyBold, 28, Theme.Muted, TextAnchor.MiddleLeft);
-            sLabel.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -530), new Vector2(860, 44));
+            sLabel.rectTransform.Place(new Vector2(.5f, 1), new Vector2(0, -615), new Vector2(860, 44));
             var server = UI.Field(panel, Api.DefaultServer, InputField.ContentType.Standard);
             server.text = Api.Server;
-            ((RectTransform)server.transform).Place(new Vector2(.5f, 1), new Vector2(-110, -610), new Vector2(640, 84));
+            ((RectTransform)server.transform).Place(new Vector2(.5f, 1), new Vector2(-110, -690), new Vector2(640, 84));
             var save = UI.Btn(panel, "Сохранить", () =>
             {
                 Api.Server = string.IsNullOrWhiteSpace(server.text) ? Api.DefaultServer : server.text;
                 Api.Logout();
                 App.Toast("Сервер сохранён: " + Api.Server);
             }, UI.BtnStyle.Ghost, 28);
-            ((RectTransform)save.transform).Place(new Vector2(.5f, 1), new Vector2(330, -610), new Vector2(200, 84));
+            ((RectTransform)save.transform).Place(new Vector2(.5f, 1), new Vector2(330, -690), new Vector2(200, 84));
 
             var version = UI.Label(panel, "LRIV BLOT " + Application.version, Theme.Body, 24, Theme.Muted);
             version.rectTransform.Place(new Vector2(.5f, 0), new Vector2(0, 50), new Vector2(860, 40));

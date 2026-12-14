@@ -1,4 +1,5 @@
 using System.Collections;
+using LrivBlot.Fx;
 using LrivBlot.Net;
 using LrivBlot.Screens;
 using UnityEngine;
@@ -33,6 +34,16 @@ namespace LrivBlot
         void Awake()
         {
             I = this;
+#if UNITY_EDITOR
+            // ошибки игры в файл проекта Logs/app-errors.txt — удобно для отладки
+            var log = Application.dataPath + "/../Logs/app-errors.txt";
+            System.IO.File.WriteAllText(log, "");
+            Application.logMessageReceived += (msg, stack, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert || type == LogType.Warning)
+                    System.IO.File.AppendAllText(log, $"[{type}] {msg}\n{stack}\n");
+            };
+#endif
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             // только альбомная ориентация, как в макетах
@@ -49,6 +60,7 @@ namespace LrivBlot
                 Camera.main.backgroundColor = Theme.VelvetDeep;
             }
             BuildCanvas();
+            Sfx.Init(gameObject);
             Socket = gameObject.AddComponent<GameSocket>();
         }
 
@@ -82,20 +94,39 @@ namespace LrivBlot
             }
         }
 
-        IEnumerator Start()
-        {
-            Show<SplashScreen>();
-            yield return Api.RefreshMe();
-        }
+        void Start() => Show<SplashScreen>();
 
+        /// Открыть экран: новый плавно проявляется поверх старого, затем старый удаляется.
         public T Show<T>() where T : ScreenBase
         {
-            if (current != null) Destroy(current.gameObject);
+            var old = current;
             var rt = UI.Node(typeof(T).Name, Root).Stretch();
             var s = rt.gameObject.AddComponent<T>();
             current = s;
             s.Build(rt);
+            if (old != null)
+            {
+                var oldGroup = ((RectTransform)old.transform).Group();
+                oldGroup.blocksRaycasts = false;
+                oldGroup.interactable = false;
+                var g = rt.Group();
+                float start = g.alpha; // экран мог сам начать с прозрачности
+                StartCoroutine(CrossFade(g, old.gameObject, start < 1 ? start : 0));
+            }
             return s;
+        }
+
+        IEnumerator CrossFade(CanvasGroup incoming, GameObject old, float from)
+        {
+            var screen = incoming.gameObject;
+            for (float t = 0; t < .32f; t += Time.unscaledDeltaTime)
+            {
+                if (!screen) break;
+                incoming.alpha = Mathf.Lerp(from, 1, Ease.OutCubic(t / .32f));
+                yield return null;
+            }
+            if (screen) incoming.alpha = 1;
+            if (old) Destroy(old);
         }
 
         /// Короткое сообщение внизу экрана.
@@ -103,17 +134,24 @@ namespace LrivBlot
 
         IEnumerator ToastRoutine(string text, float seconds)
         {
-            var panel = UI.Panel(Overlay, "Toast", 30);
-            panel.Place(new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(980, 96));
+            Overlay.Clear(); // одно сообщение за раз
+            var panel = UI.Panel(Overlay, "Toast", 44);
+            panel.GetComponent<Image>().color = new Color(.06f, .01f, .02f, .94f);
             var label = UI.Label(panel, text, Theme.BodyBold, 32, Theme.GoldHi);
-            label.rectTransform.Stretch(24, 6, 24, 6);
+            label.rectTransform.Stretch(48, 6, 48, 6);
+            float width = Mathf.Clamp(label.preferredWidth + 110, 420, 1400);
+            panel.Place(new Vector2(.5f, 0), new Vector2(0, 120), new Vector2(width, 92));
             var g = panel.Group();
             g.blocksRaycasts = false;
-            for (float t = 0; t < .2f; t += Time.unscaledDeltaTime) { g.alpha = t / .2f; yield return null; }
-            g.alpha = 1;
+            yield return Anim.Run(.35f, k =>
+            {
+                if (!panel) return;
+                g.alpha = k;
+                panel.anchoredPosition = new Vector2(0, Mathf.LerpUnclamped(70, 120, k));
+            }, Ease.OutBack);
             yield return new WaitForSecondsRealtime(seconds);
-            for (float t = 0; t < .3f; t += Time.unscaledDeltaTime) { g.alpha = 1 - t / .3f; yield return null; }
-            Destroy(panel.gameObject);
+            yield return Anim.Run(.25f, k => { if (panel) g.alpha = 1 - k; });
+            if (panel) Destroy(panel.gameObject);
         }
     }
 

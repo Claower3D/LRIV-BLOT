@@ -38,7 +38,7 @@ func (f *fakeConn) Write(ctx context.Context, b []byte) error {
 	send := func(m map[string]any) { b, _ := json.Marshal(m); f.toTable <- b }
 	switch {
 	case v.Phase == "lobby":
-		send(map[string]any{"t": "start", "target": 101})
+		send(map[string]any{"t": "start"})
 	case v.Phase == "match_end":
 		close(f.done)
 	case v.Phase == "done":
@@ -48,7 +48,11 @@ func (f *fakeConn) Write(ctx context.Context, b []byte) error {
 	case v.Legal.CanRecontra:
 		send(map[string]any{"t": "pass"})
 	case v.Legal.MinBid == 8 && len(v.Hand) == 8:
-		send(map[string]any{"t": "bid", "value": 8, "trump": "H"})
+		trump := "H"
+		if f.states%3 == 0 {
+			trump = "AT" // иногда — все козыря
+		}
+		send(map[string]any{"t": "bid", "value": 8, "trump": trump})
 	case v.Legal.CanPass:
 		send(map[string]any{"t": "pass"})
 	}
@@ -66,8 +70,8 @@ func TestTablePlaysFullMatchOverProtocol(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatalf("match did not finish; last phase %q, states %d", f.last.Phase, f.states)
 	}
-	if f.last.Winner < 0 || (f.last.Scores[0] < 101 && f.last.Scores[1] < 101) {
+	if f.last.Winner < 0 || f.last.Target != 355 || (f.last.EndedBy == "" && f.last.Scores[0] < 355 && f.last.Scores[1] < 355) {
 		t.Fatalf("bad final state: %+v", f.last.Scores)
 	}
-	t.Logf("match finished in %d state messages, score %v", f.states, f.last.Scores)
+	t.Logf("match finished in %d state messages, score %v %s", f.states, f.last.Scores, f.last.EndedBy)
 }

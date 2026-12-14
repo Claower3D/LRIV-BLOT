@@ -30,7 +30,7 @@ namespace LrivBlot.Net
 
         public static int Target
         {
-            get => PlayerPrefs.GetInt("target", 151);
+            get => 355; // по правилам партия всегда до 355
             set { PlayerPrefs.SetInt("target", value); PlayerPrefs.Save(); }
         }
 
@@ -103,6 +103,17 @@ namespace LrivBlot.Net
                 Me = null;
             }
             done?.Invoke();
+        }
+
+        /// Сервер отвечает? Короткая проверка при запуске.
+        public static bool Online { get; private set; }
+
+        public static IEnumerator Health(Action<bool> done = null)
+        {
+            using var req = new UnityWebRequest(Server + "/api/health", "GET") { downloadHandler = new DownloadHandlerBuffer(), timeout = 6 };
+            yield return req.SendWebRequest();
+            Online = req.result == UnityWebRequest.Result.Success;
+            done?.Invoke(Online);
         }
 
         public static void Logout()

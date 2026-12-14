@@ -15,3 +15,9 @@
 *.aab
 .vs/
 .idea/
+/[Bb]uilds/
+
+.utmp/
+.vscode/
+*.csproj
+*.sln

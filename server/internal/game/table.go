@@ -52,6 +52,7 @@ type clientMsg struct {
 	Target int    `json:"target"`
 	Value  int    `json:"value"`
 	Trump  string `json:"trump"`
+	Kind   string `json:"kind"` // normal | capot | kananch
 	Card   string `json:"card"`
 }
 
@@ -93,11 +94,7 @@ func (t *Table) Run(ctx context.Context) error {
 }
 
 func (t *Table) startMatch(target int) {
-	switch target {
-	case 101, 151, 201, 301:
-	default:
-		target = 151
-	}
+	target = blot.DefaultTarget // по правилам партия всегда до 355
 	t.match = blot.NewMatch(target, t.rng)
 	t.event = &Event{Kind: "deal", Seat: t.match.Deal.Dealer}
 }
@@ -108,8 +105,16 @@ func (t *Table) step(ctx context.Context) error {
 	d := m.Deal
 	switch d.Phase {
 	case blot.PhaseRedeal:
-		t.event = &Event{Kind: "redeal"}
+		// показываем, почему пересдача (все пасовали / четыре семёрки), потом раздаём заново
+		t.event = &Event{Kind: "redeal", Reason: d.RedealReason}
+		if err := t.send(ctx); err != nil {
+			return err
+		}
+		if _, err := t.wait(ctx, t.timing.BotAction); err != nil {
+			return err
+		}
 		m.AfterDeal()
+		t.event = &Event{Kind: "deal", Seat: m.Deal.Dealer}
 		return t.send(ctx)
 	case blot.PhaseDone:
 		// показываем итог раздачи, ждём «дальше» или паузу
@@ -118,7 +123,7 @@ func (t *Table) step(ctx context.Context) error {
 		}
 		m.AfterDeal()
 		if m.Winner >= 0 {
-			t.event = &Event{Kind: "match_end", Team: m.Winner}
+			t.event = &Event{Kind: "match_end", Team: m.Winner, Reason: m.EndedBy}
 		} else {
 			t.event = &Event{Kind: "deal", Seat: m.Deal.Dealer}
 		}
@@ -129,7 +134,7 @@ func (t *Table) step(ctx context.Context) error {
 	if d.Phase == blot.PhaseBidding {
 		for s := 1; s < 4; s++ {
 			if s != d.Turn && d.CanContra(s) {
-				if a, _, _ := d.BotBid(s); a == "contra" {
+				if a, _, _, _ := d.BotBid(s); a == "contra" {
 					if msg, err := t.wait(ctx, t.timing.BotAction); err != nil {
 						return err
 					} else if msg != nil {
@@ -141,6 +146,29 @@ func (t *Table) step(ctx context.Context) error {
 				}
 			}
 		}
+	}
+
+	// после контры отвечает пара заказчика; если заказал человек — ждём его
+	if d.Phase == blot.PhaseBidding && d.AwaitingRecontra() && d.Contract.Seat != HumanSeat {
+		msg, err := t.wait(ctx, t.timing.BotAction)
+		if err != nil {
+			return err
+		}
+		if msg != nil {
+			return t.handle(ctx, *msg) // партнёр-человек успел сказать «реконтра»
+		}
+		s := d.Contract.Seat
+		if a, _, _, _ := d.BotBid(s); a == "recontra" {
+			err = d.Recontra(s)
+			t.event = &Event{Kind: "recontra", Seat: s}
+		} else {
+			err = d.Pass(s)
+			t.event = &Event{Kind: "pass", Seat: s}
+		}
+		if err != nil {
+			return err
+		}
+		return t.send(ctx)
 	}
 
 	if d.Turn == HumanSeat {
@@ -165,11 +193,11 @@ func (t *Table) step(ctx context.Context) error {
 	s := d.Turn
 	switch d.Phase {
 	case blot.PhaseBidding:
-		a, v, tr := d.BotBid(s)
+		a, v, tr, kind := d.BotBid(s)
 		switch a {
 		case "bid":
-			err = d.PlaceBid(s, v, tr)
-			t.event = &Event{Kind: "bid", Seat: s, Value: v, Trump: tr.String()}
+			err = d.PlaceBid(s, v, tr, kind)
+			t.event = &Event{Kind: "bid", Seat: s, Value: v, Trump: tr.String(), Bid: string(kind)}
 		case "recontra":
 			err = d.Recontra(s)
 			t.event = &Event{Kind: "recontra", Seat: s}
@@ -215,8 +243,12 @@ func (t *Table) handle(ctx context.Context, msg clientMsg) error {
 	case "bid":
 		var tr blot.Suit
 		if tr, err = blot.ParseSuit(msg.Trump); err == nil {
-			err = d.PlaceBid(HumanSeat, msg.Value, tr)
-			t.event = &Event{Kind: "bid", Seat: HumanSeat, Value: msg.Value, Trump: tr.String()}
+			kind := blot.Kind(msg.Kind)
+			if kind == "" {
+				kind = blot.KindNormal
+			}
+			err = d.PlaceBid(HumanSeat, msg.Value, tr, kind)
+			t.event = &Event{Kind: "bid", Seat: HumanSeat, Value: msg.Value, Trump: tr.String(), Bid: string(kind)}
 		}
 	case "pass":
 		err = d.Pass(HumanSeat)

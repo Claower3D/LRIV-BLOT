@@ -15,6 +15,8 @@ namespace LrivBlot.Net
         public string trump;
         public string card;
         public int team;
+        public string bid;    // вид заявки: normal | capot | kananch
+        public string reason; // redeal: passes | sevens; match_end: reverse_capot | capot_contra
         public bool Has => !string.IsNullOrEmpty(kind);
     }
 
@@ -33,6 +35,7 @@ namespace LrivBlot.Net
         public int seat;
         public string action; // bid | pass | contra | recontra
         public int value;
+        public string kind;   // normal | capot | kananch
         public string trump;
     }
 
@@ -41,7 +44,8 @@ namespace LrivBlot.Net
     {
         public int seat;
         public int value;
-        public string trump;
+        public string trump;  // S H D C, NT (бой), AT (все козыря)
+        public string kind;   // normal | capot | kananch
         public int @double;
         public bool capot;
         public bool Has => value > 0;
@@ -68,6 +72,9 @@ namespace LrivBlot.Net
     {
         public bool made;
         public bool capot;
+        public bool kananch;
+        public bool reverseCapot;
+        public bool endsMatch;
         public int[] cardPoints;
         public int[] comboPoints;
         public int[] score;
@@ -80,7 +87,8 @@ namespace LrivBlot.Net
         public string[] cards;
         public int minBid;
         public int maxBid;
-        public int capotBid;
+        public int capotBid;   // наименьшее число для капута (0 — нельзя)
+        public int kananchBid; // для кананча — можно и вне очереди
         public bool canPass;
         public bool canContra;
         public bool canRecontra;
@@ -107,6 +115,8 @@ namespace LrivBlot.Net
         public ComboMsg[] combos;
         public int comboTeam;
         public int belaSeat;
+        public int[] belaSeats;
+        public string endedBy; // reverse_capot | capot_contra
         public ResultMsg result;
         public int[] scores;
         public int target;
