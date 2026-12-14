@@ -91,7 +91,7 @@ export default function Layout() {
               <img src="/img/app-icon.webp" alt="" width={44} height={44} />
               <span>{SITE.name}</span>
             </Link>
-            <p>Армянский Базар Блот для Android и iOS. Играйте в паре против живых соперников.</p>
+            <p>LRIV BLOT — карточная игра для Android и iOS. Играйте в паре против живых соперников.</p>
             <StoreButtons />
           </div>
           <nav className="footer__col" aria-label="Игра">

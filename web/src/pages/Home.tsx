@@ -40,7 +40,7 @@ export default function Home() {
         <div className="container hero__grid">
           <div className="hero__copy">
             <h1 className="emboss">LRIV BLOT</h1>
-            <p className="hero__tag">Армянский базар блот — у вас в телефоне</p>
+            <p className="hero__tag">Настоящий блот — у вас в телефоне</p>
             <p className="hero__lead">
               Торговля, козыри, бела и капут — всё как за настоящим столом. Играйте в паре
               с другом против живых соперников на Android и iOS.
