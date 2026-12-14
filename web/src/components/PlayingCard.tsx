@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 export type Suit = '♠' | '♥' | '♦' | '♣'
 
 const RED = new Set<Suit>(['♥', '♦'])
-// Русские обозначения, как в армянском блоте на постсоветских столах
+// Русские обозначения, как на постсоветских столах
 const FACE: Record<string, string> = { J: 'В', Q: 'Д', K: 'К', A: 'Т' }
 
 type Props = {
@@ -13,38 +13,54 @@ type Props = {
   style?: CSSProperties
   children?: ReactNode
   label?: string
+  /** наклон за курсором с бликом */
+  tilt?: boolean
+  /** ключ, при смене которого карта переворачивается рубашкой и обратно */
+  flipKey?: string | number
 }
 
-/** Игральная карта на CSS: слоновая кость, золотой кант, индексы по углам. */
-export default function PlayingCard({ rank, suit, className = '', style, children, label }: Props) {
+/**
+ * Объёмная игральная карта: лицо, рубашка, толщина, наклон за курсором
+ * и блик (наклон включается атрибутом data-tilt, см. useTilt в Layout).
+ */
+export default function PlayingCard({ rank, suit, className = '', style, children, label, tilt = true, flipKey }: Props) {
   const shown = FACE[rank] ?? rank
   const isFace = rank === 'J' || rank === 'Q' || rank === 'K'
   return (
     <div
-      className={`pcard ${RED.has(suit) ? 'pcard--red' : 'pcard--black'} ${className}`}
+      className={`pcard ${RED.has(suit) ? 'pcard--red' : 'pcard--black'} ${children ? 'pcard--content' : ''} ${className}`}
       style={style}
+      data-tilt={tilt ? '' : undefined}
       role={label ? 'img' : undefined}
       aria-label={label}
-      aria-hidden={label ? undefined : children ? undefined : true}
     >
-      <span className="pcard__corner pcard__corner--tl" aria-hidden="true">
-        <b>{shown}</b>
-        <i>{suit}</i>
-      </span>
-      <span className="pcard__corner pcard__corner--br" aria-hidden="true">
-        <b>{shown}</b>
-        <i>{suit}</i>
-      </span>
-      {children ? (
-        <div className="pcard__body">{children}</div>
-      ) : isFace ? (
-        <span className="pcard__face" aria-hidden="true">
-          <b>{shown}</b>
-          <i>{suit}</i>
-        </span>
-      ) : (
-        <span className="pcard__pip" aria-hidden="true">{suit}</span>
-      )}
+      <div className="pcard__inner" key={flipKey}>
+        <div className="pcard__edge" aria-hidden="true" />
+        <div className="pcard__back" aria-hidden="true">
+          <span className="pcard__medal">LB</span>
+        </div>
+        <div className="pcard__front">
+          <span className="pcard__corner pcard__corner--tl" aria-hidden="true">
+            <b>{shown}</b>
+            <i>{suit}</i>
+          </span>
+          <span className="pcard__corner pcard__corner--br" aria-hidden="true">
+            <b>{shown}</b>
+            <i>{suit}</i>
+          </span>
+          {children ? (
+            <div className="pcard__body">{children}</div>
+          ) : isFace ? (
+            <span className="pcard__face" aria-hidden="true">
+              <b>{shown}</b>
+              <i>{suit}</i>
+            </span>
+          ) : (
+            <span className="pcard__pip" aria-hidden="true">{suit}</span>
+          )}
+          <span className="pcard__glare" aria-hidden="true" />
+        </div>
+      </div>
     </div>
   )
 }

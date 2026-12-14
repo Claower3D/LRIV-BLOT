@@ -1,3 +1,4 @@
+import PageHero from '../components/PageHero'
 import { Link } from 'react-router-dom'
 import { SITE } from '../config'
 
@@ -5,13 +6,11 @@ import { SITE } from '../config'
 // проверить заказчик/юрист и дополнить реальными данными (компания, страна, сервисы).
 export default function Privacy() {
   return (
-    <section className="section page">
-      <div className="container prose">
-        <p className="eyebrow">Документы</p>
-        <h1>Политика конфиденциальности</h1>
-        <p className="muted">Последнее обновление: 14 декабря 2026 г.</p>
-
-        <p>
+    <>
+      <PageHero title="Политика конфиденциальности" lead="Какие данные собирает LRIV BLOT и как вы можете ими управлять. Последнее обновление: 14 декабря 2026 г." />
+      <section className="section-tight">
+        <div className="container prose">
+<p>
           Эта политика описывает, какие данные собирает мобильная игра {SITE.name} (далее — «Игра»)
           и сайт проекта, как мы их используем и как вы можете ими управлять.
         </p>
@@ -69,5 +68,6 @@ export default function Privacy() {
         </p>
       </div>
     </section>
+    </>
   )
 }

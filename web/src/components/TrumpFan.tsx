@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Chip3D from './Chip3D'
 import PlayingCard from './PlayingCard'
 
 type Mode = 'trump' | 'plain'
@@ -51,8 +52,8 @@ export default function TrumpFan() {
                 zIndex: 10 + i,
               }}
             >
-              <PlayingCard rank={rank} suit="♥" label={`${rank === 'J' ? 'Валет' : rank === 'Q' ? 'Дама' : rank === 'K' ? 'Король' : rank === 'A' ? 'Туз' : rank}, ${pts} очков, место ${i + 1}`} />
-              <span className={`fan__pts ${pts === 0 ? 'fan__pts--zero' : ''}`}>{pts}</span>
+              <PlayingCard flipKey={mode} rank={rank} suit="♥" style={{ ['--d' as string]: `${i * 45}ms` }} label={`${rank === 'J' ? 'Валет' : rank === 'Q' ? 'Дама' : rank === 'K' ? 'Король' : rank === 'A' ? 'Туз' : rank}, ${pts} очков, место ${i + 1}`} />
+              <Chip3D className="fan__pts" color={pts === 0 ? 'black' : 'yellow'} size={46} tilt={22} label={pts} />
             </div>
           )
         })}

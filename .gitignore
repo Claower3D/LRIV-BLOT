@@ -7,3 +7,6 @@ web/dist/
 /server/lriv
 .DS_Store
 *.tsbuildinfo
+server/.localdb/
+server/bin/
+server/local.env

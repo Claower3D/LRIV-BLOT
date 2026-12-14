@@ -1,6 +1,9 @@
+import { Link } from 'react-router-dom'
+import Chip3D, { type ChipColor } from '../components/Chip3D'
 import PlayingCard, { type Suit } from '../components/PlayingCard'
 import StoreButtons from '../components/StoreButtons'
 import TrumpFan from '../components/TrumpFan'
+import Table3D from '../components/Table3D'
 
 const HERO_HAND: { rank: string; suit: Suit }[] = [
   { rank: 'J', suit: '♣' },
@@ -17,6 +20,8 @@ const FEATURES: { rank: string; suit: Suit; title: string; text: string }[] = [
   { rank: '10', suit: '♠', title: 'Честная игра', text: 'Каждый ход проверяет сервер, а чужие карты никогда не попадают на ваш телефон.' },
   { rank: '9', suit: '♥', title: 'Партия не пропадёт', text: 'Пропала связь — возвращайтесь за свой стол, игра продолжится с того же хода.' },
 ]
+
+const CHIP_COLORS: ChipColor[] = ['red', 'black', 'green', 'yellow', 'red']
 
 const RULES = [
   { title: 'Раздача', text: '32 карты от семёрки до туза. Четыре игрока, две пары — партнёры сидят друг напротив друга.' },
@@ -40,19 +45,33 @@ export default function Home() {
               Торговля, козыри, бела и капут — всё как за настоящим столом. Играйте в паре
               с другом против живых соперников на Android и iOS.
             </p>
+            <div className="hero__ctas">
+              <Link className="btn btn--lg" to="/register">Создать аккаунт</Link>
+              <Link className="btn btn--lg btn--ghost" to="/rules">Правила игры</Link>
+            </div>
             <StoreButtons />
           </div>
 
-          <div className="table" aria-label="Четыре старших козыря: валет, девятка, туз и десятка треф" role="img">
-            <div className="table__felt" />
-            <div className="table__deck" aria-hidden="true" />
-            <div className="hand" aria-hidden="true">
-              {HERO_HAND.map((c, i) => (
-                <PlayingCard key={c.rank} rank={c.rank} suit={c.suit} className="hand__card" style={{ ['--i' as string]: i }} />
-              ))}
+          <Table3D
+            caption={<>Четыре старших козыря — 55 очков на руке. Покрутите стол.</>}
+            fallback={
+            <div className="table" aria-label="Четыре старших козыря: валет, девятка, туз и десятка треф" role="img">
+              <div className="table__felt" />
+              <div className="table__deck" aria-hidden="true" />
+              <div className="table__chips" aria-hidden="true">
+                <Chip3D color="red" size={46} stack={6} tilt={58} />
+                <Chip3D color="black" size={46} stack={4} tilt={58} />
+                <Chip3D color="yellow" size={46} stack={8} tilt={58} />
+              </div>
+              <div className="hand" aria-hidden="true">
+                {HERO_HAND.map((c, i) => (
+                  <PlayingCard key={c.rank} rank={c.rank} suit={c.suit} className="hand__card" style={{ ['--i' as string]: i }} />
+                ))}
+              </div>
+              <p className="table__caption">Четыре старших козыря — 55 очков на руке</p>
             </div>
-            <p className="table__caption">Четыре старших козыря — 55 очков на руке</p>
-          </div>
+            }
+          />
         </div>
       </section>
 
@@ -112,12 +131,12 @@ export default function Home() {
         <div className="container">
           <header className="sec-head">
             <h2>Как идёт партия</h2>
-            <p>Коротко о главном. Подробные правила и подсказки — внутри игры.</p>
+            <p>Коротко о главном. Все детали — базар, контра, капот и подсчёт очков — на странице правил.</p>
           </header>
           <ol className="path">
             {RULES.map((r, i) => (
               <li key={r.title} className="path__step">
-                <span className={`chip chip--${i % 3}`} aria-hidden="true">{i + 1}</span>
+                <Chip3D className="path__chip" color={CHIP_COLORS[i]} size={64} tilt={26} label={i + 1} spin />
                 <div>
                   <h3>{r.title}</h3>
                   <p>{r.text}</p>
@@ -125,6 +144,7 @@ export default function Home() {
               </li>
             ))}
           </ol>
+          <div className="center-cta"><Link className="btn" to="/rules">Полные правила и калькулятор очков</Link></div>
         </div>
       </section>
 

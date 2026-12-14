@@ -1,3 +1,4 @@
+import PageHero from '../components/PageHero'
 import { FormEvent, useState } from 'react'
 import { SITE } from '../config'
 
@@ -35,12 +36,11 @@ export default function DeleteAccount() {
   }
 
   return (
-    <section className="section page">
-      <div className="container prose">
-        <p className="eyebrow">Аккаунт</p>
-        <h1>Удаление аккаунта {SITE.name}</h1>
-
-        <h2>Способ 1 — в игре</h2>
+    <>
+      <PageHero title="Удаление аккаунта" lead="Удалить аккаунт можно в игре или заявкой на этой странице." />
+      <section className="section-tight">
+        <div className="container prose">
+<h2>Способ 1 — в игре</h2>
         <ol>
           <li>Откройте {SITE.name} и войдите в аккаунт.</li>
           <li>Перейдите в <b>Настройки → Аккаунт</b>.</li>
@@ -90,5 +90,6 @@ export default function DeleteAccount() {
         </p>
       </div>
     </section>
+    </>
   )
 }

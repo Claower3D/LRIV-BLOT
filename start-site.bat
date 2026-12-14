@@ -1,30 +1,32 @@
 @echo off
-title LRIV BLOT - site (localhost:5173)
-cd /d "%~dp0web"
+title LRIV BLOT - launcher
+cd /d "%~dp0"
 echo.
-echo === LRIV BLOT: starting website ===
+echo === LRIV BLOT: local start ===
 where node >nul 2>nul
 if errorlevel 1 goto nonode
-echo Node.js version:
-call node -v
-if exist node_modules goto run
+
+rem --- 1. Game server (Go) with built-in PostgreSQL, test login and test payments ---
+start "LRIV BLOT - server (localhost:8080)" cmd /k call "%~dp0server\run-local.bat"
+
+rem --- 2. Website (Vite) ---
+cd /d "%~dp0web"
 echo.
-echo Installing packages (first run, about 1 minute)...
+echo Checking website packages (first run takes about 1 minute)...
 call npm install --no-audit --no-fund
 if errorlevel 1 goto failed
 :run
 echo.
-echo Site: http://localhost:5173   (close this window to stop)
+echo Site:   http://localhost:5173
+echo Server: http://localhost:8080 (separate window)
+echo Close both windows to stop.
 echo.
 call npm run dev -- --open
-echo.
-echo Server stopped.
 pause
 exit /b 0
 :nonode
 echo.
-echo ERROR: Node.js is not installed.
-echo Install the LTS version from https://nodejs.org and run this file again.
+echo ERROR: Node.js is not installed. Install LTS from https://nodejs.org and run again.
 start "" https://nodejs.org
 pause
 exit /b 1

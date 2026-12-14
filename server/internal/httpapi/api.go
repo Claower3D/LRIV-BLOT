@@ -14,21 +14,38 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lrivblot/server/internal/auth"
+	"github.com/lrivblot/server/internal/store"
 )
 
 type API struct {
-	DB      *pgxpool.Pool // может быть nil, если база не настроена
-	limiter *rateLimiter
+	DB    *pgxpool.Pool // может быть nil, если база не настроена
+	Store *store.Store  // nil вместе с DB
+	Cfg   Config
+
+	limiter      *rateLimiter
+	authLimiter  *rateLimiter // регистрация / вход / сброс — по IP
+	loginLimiter *rateLimiter // попытки входа — по почте
+	google       *auth.Verifier
+	apple        *auth.Verifier
 }
 
-func New(db *pgxpool.Pool) *API {
-	return &API{DB: db, limiter: newRateLimiter(5, time.Hour)}
+func New(db *pgxpool.Pool, cfg Config) *API {
+	a := &API{DB: db, Cfg: cfg, limiter: newRateLimiter(5, time.Hour),
+		authLimiter: newRateLimiter(20, time.Hour), loginLimiter: newRateLimiter(8, 15*time.Minute)}
+	if db != nil {
+		a.Store = &store.Store{DB: db}
+	}
+	return a
 }
 
 // Register подключает маршруты /api/... к mux.
 func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health", a.health)
 	mux.HandleFunc("POST /api/account-deletion", a.accountDeletion)
+	a.registerAccount(mux)
+	a.registerPassword(mux)
 }
 
 func (a *API) health(w http.ResponseWriter, r *http.Request) {
