@@ -17,7 +17,7 @@ namespace LrivBlot.Table
         /// ставка, выбранная на экране «Играть» (0 — тренировка)
         public static long Stake;
 
-        const float HandCardW = 150, TrickCardW = 126, BackCardW = 64;
+        public const float HandCardW = 150, TrickCardW = 126, BackCardW = 64;
 
         // где на столе лежат карты каждого места (от центра)
         static readonly Vector2[] TrickSlot = { new(0, -95), new(-175, 15), new(0, 125), new(175, 15) };
