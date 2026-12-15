@@ -112,10 +112,29 @@ namespace LrivBlot.EditorTools
     }
 
     /// Картинки из Resources/Images — без мип-карт и сильного сжатия (это фон и макеты).
+    /// Карты (Resources/Cards) — с мип-картами и трилинейной фильтрацией: на столе они
+    /// показываются в 3–4 раза меньше исходника и без этого выглядят пиксельными.
     public class LrivImageImport : AssetPostprocessor
     {
+        public override uint GetVersion() => 2; // смена номера переимпортирует картинки
+
         void OnPreprocessTexture()
         {
+            if (assetPath.Contains("Resources/Cards"))
+            {
+                var ci = (TextureImporter)assetImporter;
+                ci.textureType = TextureImporterType.Default;
+                ci.npotScale = TextureImporterNPOTScale.None; // не сжимать 500×700 в квадрат
+                ci.mipmapEnabled = true;
+                ci.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
+                ci.filterMode = FilterMode.Trilinear;
+                ci.anisoLevel = 4;
+                ci.maxTextureSize = 1024;
+                ci.textureCompression = TextureImporterCompression.CompressedHQ; // ASTC/BC7 — без заметных потерь, в 4 раза легче
+                ci.alphaIsTransparency = true;
+                ci.wrapMode = TextureWrapMode.Clamp;
+                return;
+            }
             if (!assetPath.Contains("Resources/Images")) return;
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Default;

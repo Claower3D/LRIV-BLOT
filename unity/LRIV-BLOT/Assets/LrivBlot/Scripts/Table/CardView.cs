@@ -28,12 +28,24 @@ namespace LrivBlot.Table
             var drawn = Art(faceUp ? code : "back");
             if (drawn != null)
             {
-                var pic = UI.Img(parent, drawn, Color.white, name ?? (faceUp ? code : "Back"));
-                pic.rectTransform.sizeDelta = new Vector2(width, width * Ratio);
-                var sh = pic.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0, 0, 0, .45f);
-                sh.effectDistance = new Vector2(0, -width * .04f);
-                return pic.rectTransform;
+                // объёмная карта: мягкая тень на столе, золочёный торец (толщина) и лицо сверху.
+                // Корень — прозрачная картинка: ловит нажатия, детей можно затемнять (Dim).
+                var holder = UI.Img(parent, null, new Color(1, 1, 1, 0), name ?? (faceUp ? code : "Back"));
+                var rt0 = holder.rectTransform;
+                rt0.sizeDelta = new Vector2(width, width * Ratio);
+
+                var shadowImg = UI.Img(rt0, Theme.Image("card-shadow"), new Color(1, 1, 1, .8f), "Shadow");
+                // картинка тени больше карты на 70 px исходника с каждой стороны (из 500)
+                float pad = width * 70f / 500f;
+                shadowImg.rectTransform.Stretch(-pad + width * .02f, -pad - width * .05f, -pad - width * .02f, -pad + width * .01f);
+
+                float t = Mathf.Max(2f, width * .028f); // толщина
+                var edge = UI.Img(rt0, Theme.Image("card-edge"), Color.white, "Edge");
+                edge.rectTransform.Stretch(t * .45f, -t, -t * .45f, t);
+
+                var face = UI.Img(rt0, drawn, Color.white, "Face");
+                face.rectTransform.Stretch();
+                return rt0;
             }
             var img = UI.Img(parent, faceUp ? Theme.CardFace() : Theme.CardBack(), Color.white, name ?? (faceUp ? code : "Back"));
             var rt = img.rectTransform;
