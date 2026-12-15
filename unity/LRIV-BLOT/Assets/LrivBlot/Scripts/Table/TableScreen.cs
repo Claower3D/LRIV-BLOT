@@ -49,11 +49,18 @@ namespace LrivBlot.Table
             root = r;
             socket = App.Socket;
 
+            // фон стола: бархат с золотой надписью на весь экран + рамка, которая тянется по краям
+            var velvet = UI.Cover(r, Theme.Image("table-velvet"), "Velvet");
+            velvet.raycastTarget = false;
+            const float framePx = 1441f / 1080f; // исходник рамки — 1441 px в высоту экрана
+            var frame = UI.Img(r, Theme.ImageSliced("table-frame", new Vector4(270, 270, 270, 270)), Color.white, "Frame");
+            frame.type = Image.Type.Sliced;
+            frame.pixelsPerUnitMultiplier = framePx;
+            frame.rectTransform.Stretch();
+            var gem = UI.Img(r, Theme.Image("table-frame-gem"), Color.white, "FrameGem");
+            gem.rectTransform.Place(new Vector2(.5f, 0), Vector2.zero, new Vector2(230, 125) / framePx, new Vector2(.5f, 0));
+
             tableArea = UI.Node("TableArea", r).Stretch();
-            var felt = UI.Img(tableArea, Theme.Table(), Color.white, "Felt");
-            felt.rectTransform.Place(new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1300, 640));
-            var logo = UI.Label(felt.rectTransform, "LRIV BLOT", Theme.Display, 72, new Color(0, 0, 0, .18f));
-            logo.rectTransform.Stretch();
 
             trickArea = UI.Node("Trick", tableArea);
             trickArea.Place(new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(10, 10));
