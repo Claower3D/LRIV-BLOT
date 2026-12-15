@@ -10,6 +10,7 @@ namespace LrivBlot.Table
     public static class CardView
     {
         public const float Ratio = 1.4f;
+        const float ArtPad = 10f; // прозрачная кайма в Resources/Cards (px исходника 500×700)
 
         static readonly System.Collections.Generic.Dictionary<string, Sprite> art = new();
 
@@ -44,7 +45,9 @@ namespace LrivBlot.Table
                 edge.rectTransform.Stretch(t * .45f, -t, -t * .45f, t);
 
                 var face = UI.Img(rt0, drawn, Color.white, "Face");
-                face.rectTransform.Stretch();
+                // в картинке карты прозрачная кайма 10 px (из 500) — края повёрнутой карты сглаживаются
+                float m = width * ArtPad / 500f;
+                face.rectTransform.Stretch(-m, -m, -m, -m);
                 return rt0;
             }
             var img = UI.Img(parent, faceUp ? Theme.CardFace() : Theme.CardBack(), Color.white, name ?? (faceUp ? code : "Back"));
