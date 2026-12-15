@@ -18,6 +18,7 @@ namespace LrivBlot.Table
         public static long Stake;
 
         public const float HandCardW = 150, TrickCardW = 126, BackCardW = 64;
+        public const float HandY = 176; // центр веера над нижней планкой рамки
 
         // где на столе лежат карты каждого места (от центра)
         static readonly Vector2[] TrickSlot = { new(0, -95), new(-175, 15), new(0, 125), new(175, 15) };
@@ -69,7 +70,7 @@ namespace LrivBlot.Table
             BuildHud();
 
             handArea = UI.Node("Hand", r);
-            handArea.Place(new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(10, 10));
+            handArea.Place(new Vector2(.5f, 0), new Vector2(0, HandY), new Vector2(10, 10));
             hintText = UI.Label(r, "", Theme.BodyBold, 30, Theme.GoldHi);
             hintText.rectTransform.Place(new Vector2(.5f, 0), new Vector2(0, 300), new Vector2(900, 48));
 

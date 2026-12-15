@@ -46,8 +46,11 @@ namespace LrivBlot.Table
             return s;
         }
 
+        /// То же уменьшение, но результат остаётся читаемым (для проверки качества).
+        public static Texture2D DownscaleReadable(Texture2D src, int dw, int dh) => Downscale(src, dw, dh, true);
+
         /// Уменьшение усреднением площади (box/area) с учётом прозрачности — как эталон в проверке качества.
-        public static Texture2D Downscale(Texture2D src, int dw, int dh)
+        public static Texture2D Downscale(Texture2D src, int dw, int dh, bool keepReadable = false)
         {
             var sp = src.GetPixels32();
             int sw = src.width, sh = src.height;
@@ -100,7 +103,7 @@ namespace LrivBlot.Table
             }
             var t = new Texture2D(dw, dh, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 1 };
             t.SetPixels32(dst);
-            t.Apply(false, true); // на видеокарту, копию в памяти не держим
+            t.Apply(false, !keepReadable); // на видеокарту, копию в памяти не держим
             return t;
         }
 
@@ -121,8 +124,11 @@ namespace LrivBlot.Table
                 shadowImg.rectTransform.Stretch(-pad + width * .02f, -pad - width * .05f, -pad - width * .02f, -pad + width * .01f);
 
                 float t = Mathf.Max(2f, width * .028f); // толщина
-                var edge = UI.Img(rt0, Theme.Image("card-edge"), Color.white, "Edge");
-                edge.rectTransform.Stretch(t * .45f, -t, -t * .45f, t);
+                // торец — тот же силуэт с прозрачной каймой и тоже уменьшен под экран,
+                // иначе нижний край повёрнутой карты рисуется ступеньками
+                float em = width * ArtPad / 500f;
+                var edge = UI.Img(rt0, Art("edge", width) ?? Theme.Image("card-edge"), Color.white, "Edge");
+                edge.rectTransform.Stretch(-em + t * .45f, -em - t, -em - t * .45f, -em + t);
 
                 var face = UI.Img(rt0, drawn, Color.white, "Face");
                 // в картинке карты прозрачная кайма 10 px (из 500) — края повёрнутой карты сглаживаются

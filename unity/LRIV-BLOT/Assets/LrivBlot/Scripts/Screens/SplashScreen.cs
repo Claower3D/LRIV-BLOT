@@ -173,6 +173,7 @@ namespace LrivBlot.Screens
                     if (++loaded % 4 == 0) { target = Mathf.Max(target, .35f + .1f * loaded / 32f); yield return null; }
                 }
             LrivBlot.Table.CardView.Art("back", LrivBlot.Table.TableScreen.BackCardW);
+            LrivBlot.Table.CardView.Art("edge", LrivBlot.Table.TableScreen.HandCardW);
 
             // 2. Связь с сервером
             status.text = "Подключаемся к серверу…";

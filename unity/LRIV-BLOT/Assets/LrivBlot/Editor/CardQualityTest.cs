@@ -126,6 +126,23 @@ namespace LrivBlot.EditorTools
                 }
             }
 
+            // ---------- 5. Края повёрнутой карты ----------
+            r.AppendLine();
+            r.AppendLine("5. КРАЯ ПОВЁРНУТОЙ КАРТЫ (тень + торец + лицо, наклон как в веере)");
+            r.AppendLine("  эталон — та же сцена в 4 раза крупнее, честно уменьшенная. Ступеньки по краям снижают PSNR края; норма — выше 30 дБ");
+            foreach (var (w, h, name) in Screens)
+            {
+                foreach (var angle in new[] { 7.7f, 3.3f })
+                {
+                    var (edgePsnr, pic) = EdgeTest("7S", angle, w, h);
+                    bool ok = edgePsnr >= 30;
+                    if (!ok) problems++;
+                    r.AppendLine($"  {name,-24} наклон {angle:0.0}°: PSNR края {edgePsnr:0.0} дБ  {(ok ? "OK" : "ПРОБЛЕМА")}");
+                    if (angle > 5 && h == 1080 && w == 2400) File.WriteAllBytes(Path.Combine(dir, "edge-7S-1080p.png"), pic.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(pic);
+                }
+            }
+
             CardView.PixelScale = 0;
             r.AppendLine();
             r.AppendLine(problems == 0 ? "ИТОГ: проблем не найдено" : $"ИТОГ: найдено проблем: {problems}");
@@ -141,7 +158,7 @@ namespace LrivBlot.EditorTools
             var velvet = UI.Img(root, Theme.Image("table-velvet"), Color.white, "Velvet");
             velvet.rectTransform.Stretch();
             var hand = UI.Node("Hand", root);
-            hand.Place(new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(10, 10));
+            hand.Place(new Vector2(.5f, 0), new Vector2(0, TableScreen.HandY), new Vector2(10, 10));
             int n = Hand.Length;
             float spacing = Mathf.Min(118, 1000f / n); // как в TableScreen.RenderHand
             for (int i = 0; i < n; i++)
@@ -277,6 +294,55 @@ namespace LrivBlot.EditorTools
             UnityEngine.Object.DestroyImmediate(img);
             UnityEngine.Object.DestroyImmediate(src);
             return (psnr, sharp, big);
+        }
+
+        /// Одна повёрнутая карта: игра против той же сцены ×4, уменьшенной усреднением. Сравнение в полосе вдоль контура.
+        static (double psnr, Texture2D pic) EdgeTest(string code, float angle, int w, int h)
+        {
+            const int K = 4;
+            int cw = Mathf.RoundToInt(TableScreen.HandCardW * 1.9f * h / 1080f), ch = Mathf.RoundToInt(cw * 1.3f);
+            Texture2D Shot(int scale)
+            {
+                CardView.PixelScale = h * scale / 1080f;
+                var full = RenderScene((cw + 40) * scale, h * scale, root => // узкая сцена: только вокруг карты
+                {
+                    var card = CardView.Create(root, code, true, TableScreen.HandCardW);
+                    card.anchorMin = card.anchorMax = new Vector2(.5f, .5f);
+                    card.anchoredPosition = Vector2.zero;
+                    card.localRotation = Quaternion.Euler(0, 0, -angle);
+                });
+                var c = Crop(full, 20 * scale, (h * scale - ch * scale) / 2, cw * scale, ch * scale);
+                UnityEngine.Object.DestroyImmediate(full);
+                return c;
+            }
+            var game = Shot(1);
+            var bigShot = Shot(K);
+            var refTex = CardView.DownscaleReadable(bigShot, cw, ch);
+            UnityEngine.Object.DestroyImmediate(bigShot);
+            CardView.PixelScale = h / 1080f;
+
+            // полоса вдоль контура: там, где яркость в эталоне резко меняется
+            double se = 0; int n = 0;
+            var pic = new Texture2D(cw * 2 + 4, ch, TextureFormat.RGBA32, false);
+            for (int y = 1; y < ch - 1; y++)
+            for (int x = 1; x < cw - 1; x++)
+            {
+                var e = refTex.GetPixel(x, y);
+                var g = game.GetPixel(x, y);
+                pic.SetPixel(x, y, g);
+                pic.SetPixel(cw + 4 + x, y, e);
+                double grad = Math.Abs(Lum(refTex.GetPixel(x + 1, y)) - Lum(refTex.GetPixel(x - 1, y))) + Math.Abs(Lum(refTex.GetPixel(x, y + 1)) - Lum(refTex.GetPixel(x, y - 1)));
+                if (grad < .12) continue;
+                double dr = g.r - e.r, dg = g.g - e.g, db = g.b - e.b;
+                se += dr * dr + dg * dg + db * db; n += 3;
+            }
+            pic.Apply();
+            var big = Upscale(pic, 3);
+            UnityEngine.Object.DestroyImmediate(pic);
+            UnityEngine.Object.DestroyImmediate(game);
+            UnityEngine.Object.DestroyImmediate(refTex);
+            double mse = se / Math.Max(1, n);
+            return (mse <= 1e-12 ? 99 : 10 * Math.Log10(1 / mse), big);
         }
 
         static double Lum(Color c) => .299 * c.r + .587 * c.g + .114 * c.b;
