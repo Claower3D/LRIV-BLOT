@@ -14,19 +14,99 @@ namespace LrivBlot.Table
 
         static readonly System.Collections.Generic.Dictionary<string, Sprite> art = new();
 
-        /// Нарисованная карта из колоды LRIV BLOT (Resources/Cards/JC.png, back.png). null — нет картинки.
-        public static Sprite Art(string code)
+        /// Сколько пикселей экрана в одной единице интерфейса (высота интерфейса — 1080).
+        /// 0 — посчитать по экрану; проверка качества задаёт своё.
+        public static float PixelScale;
+        static float Scale => PixelScale > 0 ? PixelScale : Mathf.Max(1, Screen.height) / 1080f;
+
+        /// <summary>
+        /// Нарисованная карта (Resources/Cards/JC.png, back.png), заранее уменьшенная
+        /// ровно под размер на экране. Видеокарта сама уменьшает картинку в 3–5 раз плохо:
+        /// мешает два уровня мип-карт — получается мыло и ступеньки. Поэтому уменьшаем сами,
+        /// честным усреднением площади, и рисуем пиксель в пиксель. null — нет картинки.
+        /// </summary>
+        public static Sprite Art(string code, float widthUnits = 150)
         {
-            if (art.TryGetValue(code, out var s)) return s;
-            var tex = Resources.Load<Texture2D>("Cards/" + code);
-            s = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect) : null;
-            art[code] = s;
+            int px = Mathf.RoundToInt(widthUnits * (1 + 2 * ArtPad / 500f) * Scale);
+            string key = code + "@" + px;
+            // после выхода из Play Unity уничтожает созданные картинки, а словарь может остаться
+            if (art.TryGetValue(key, out var s) && s != null && s.texture != null) return s;
+            var src = Resources.Load<Texture2D>("Cards/" + code);
+            if (src == null) return null;
+            Texture2D tex;
+            if (px >= src.width || !src.isReadable) tex = src; // увеличивать не нужно — рисуем исходник
+            else
+            {
+                int ph = Mathf.RoundToInt(px * (float)src.height / src.width);
+                tex = Downscale(src, px, ph);
+                tex.name = key;
+            }
+            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
+            art[key] = s;
             return s;
+        }
+
+        /// Уменьшение усреднением площади (box/area) с учётом прозрачности — как эталон в проверке качества.
+        public static Texture2D Downscale(Texture2D src, int dw, int dh)
+        {
+            var sp = src.GetPixels32();
+            int sw = src.width, sh = src.height;
+            // по горизонтали: sw → dw, премультиплицированные каналы
+            var tmp = new float[sh * dw * 4];
+            float fx = (float)sw / dw;
+            for (int x = 0; x < dw; x++)
+            {
+                float a0 = x * fx, a1 = a0 + fx;
+                int i0 = (int)a0, i1 = Mathf.Min(sw - 1, (int)Mathf.Ceil(a1) - 1);
+                for (int y = 0; y < sh; y++)
+                {
+                    float r = 0, g = 0, b = 0, al = 0;
+                    int row = y * sw;
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        float wgt = Mathf.Min(a1, i + 1) - Mathf.Max(a0, i);
+                        var c = sp[row + i];
+                        float ca = c.a * wgt;
+                        r += c.r * ca; g += c.g * ca; b += c.b * ca; al += ca;
+                    }
+                    int o = (y * dw + x) * 4;
+                    tmp[o] = r; tmp[o + 1] = g; tmp[o + 2] = b; tmp[o + 3] = al;
+                }
+            }
+            // по вертикали: sh → dh
+            var dst = new Color32[dw * dh];
+            float fy = (float)sh / dh;
+            float norm = 1f / (fx * fy);
+            for (int y = 0; y < dh; y++)
+            {
+                float a0 = y * fy, a1 = a0 + fy;
+                int j0 = (int)a0, j1 = Mathf.Min(sh - 1, (int)Mathf.Ceil(a1) - 1);
+                for (int x = 0; x < dw; x++)
+                {
+                    float r = 0, g = 0, b = 0, al = 0;
+                    for (int j = j0; j <= j1; j++)
+                    {
+                        float wgt = Mathf.Min(a1, j + 1) - Mathf.Max(a0, j);
+                        int o = (j * dw + x) * 4;
+                        r += tmp[o] * wgt; g += tmp[o + 1] * wgt; b += tmp[o + 2] * wgt; al += tmp[o + 3] * wgt;
+                    }
+                    if (al <= 0) { dst[y * dw + x] = new Color32(0, 0, 0, 0); continue; }
+                    dst[y * dw + x] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(r / al), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(g / al), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(b / al), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(al * norm), 0, 255));
+                }
+            }
+            var t = new Texture2D(dw, dh, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 1 };
+            t.SetPixels32(dst);
+            t.Apply(false, true); // на видеокарту, копию в памяти не держим
+            return t;
         }
 
         public static RectTransform Create(Transform parent, string code, bool faceUp, float width, string name = null)
         {
-            var drawn = Art(faceUp ? code : "back");
+            var drawn = Art(faceUp ? code : "back", width);
             if (drawn != null)
             {
                 // объёмная карта: мягкая тень на столе, золочёный торец (толщина) и лицо сверху.

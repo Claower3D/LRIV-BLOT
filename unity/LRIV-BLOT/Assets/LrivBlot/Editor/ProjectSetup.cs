@@ -112,27 +112,33 @@ namespace LrivBlot.EditorTools
     }
 
     /// Картинки из Resources/Images — с мип-картами, без сильного сжатия (это фон и макеты).
-    /// Карты (Resources/Cards) — с мип-картами и трилинейной фильтрацией: на столе они
-    /// показываются в 3–4 раза меньше исходника и без этого выглядят пиксельными.
+    /// Карты (Resources/Cards) — читаемые несжатые исходники: приложение само уменьшает их под экран.
     public class LrivImageImport : AssetPostprocessor
     {
-        public override uint GetVersion() => 3; // смена номера переимпортирует картинки
+        public override uint GetVersion() => 4; // смена номера переимпортирует картинки
 
         void OnPreprocessTexture()
         {
             if (assetPath.Contains("Resources/Cards"))
             {
+                // исходник карты: приложение само уменьшает его под экран (CardView.Downscale),
+                // поэтому нужен читаемый, несжатый, без мип-карт и без подгонки под квадрат
                 var ci = (TextureImporter)assetImporter;
                 ci.textureType = TextureImporterType.Default;
-                ci.npotScale = TextureImporterNPOTScale.None; // не сжимать 500×700 в квадрат
-                ci.mipmapEnabled = true;
-                ci.mipmapFilter = TextureImporterMipFilter.BoxFilter; // мягче, без «хруста» мелкого шитья
-                ci.filterMode = FilterMode.Trilinear;
-                ci.anisoLevel = 4;
+                ci.npotScale = TextureImporterNPOTScale.None;
+                ci.isReadable = true;
+                ci.mipmapEnabled = false;
+                ci.filterMode = FilterMode.Bilinear;
                 ci.maxTextureSize = 1024;
-                ci.textureCompression = TextureImporterCompression.CompressedHQ; // ASTC/BC7 — без заметных потерь, в 4 раза легче
+                ci.textureCompression = TextureImporterCompression.Uncompressed;
                 ci.alphaIsTransparency = true;
                 ci.wrapMode = TextureWrapMode.Clamp;
+                foreach (var plat in new[] { "Android", "iPhone", "Standalone" })
+                {
+                    var ps = ci.GetPlatformTextureSettings(plat);
+                    ps.overridden = false;
+                    ci.SetPlatformTextureSettings(ps);
+                }
                 return;
             }
             if (!assetPath.Contains("Resources/Images")) return;

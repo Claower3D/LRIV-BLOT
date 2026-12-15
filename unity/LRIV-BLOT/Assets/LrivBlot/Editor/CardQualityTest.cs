@@ -70,10 +70,9 @@ namespace LrivBlot.EditorTools
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(ap);
                 var bad = new List<string>();
                 if (ti == null || tex == null) { r.AppendLine($"  {Path.GetFileName(file)}: НЕ НАЙДЕНА"); problems++; continue; }
-                if (!ti.mipmapEnabled) bad.Add("нет мип-карт");
+                if (!ti.isReadable) bad.Add("не читаемая (приложение не сможет уменьшить сама)");
                 if (ti.npotScale != TextureImporterNPOTScale.None) bad.Add("сжимается в квадрат (npotScale)");
-                if (ti.filterMode != FilterMode.Trilinear) bad.Add("фильтр " + ti.filterMode);
-                if (tex.mipmapCount < 4) bad.Add("мип-уровней " + tex.mipmapCount);
+                if (tex.format != TextureFormat.RGBA32 && tex.format != TextureFormat.ARGB32) bad.Add("сжатый формат " + tex.format);
                 ti.GetSourceTextureWidthAndHeight(out int sw, out int sh);
                 if (tex.width != sw || tex.height != sh) bad.Add($"текстура {tex.width}×{tex.height} вместо {sw}×{sh}");
                 foreach (var plat in new[] { "Android", "iPhone", "Standalone" })
@@ -99,6 +98,7 @@ namespace LrivBlot.EditorTools
             r.AppendLine("3. РУКА В РАЗРЕШЕНИЯХ ЭКРАНОВ (картинки hand-*.png)");
             foreach (var (w, h, name) in Screens)
             {
+                CardView.PixelScale = h / 1080f;
                 var img = RenderScene(w, h, root => BuildTable(root));
                 File.WriteAllBytes(Path.Combine(dir, $"hand-{w}x{h}.png"), img.EncodeToPNG());
                 float cardPx = TableScreen.HandCardW * h / 1080f;
@@ -112,8 +112,8 @@ namespace LrivBlot.EditorTools
             // ---------- 4. Сравнение с эталоном ----------
             r.AppendLine();
             r.AppendLine("4. СРАВНЕНИЕ С ЭТАЛОНОМ (ровная карта, ширина как в руке)");
-            r.AppendLine("  PSNR: выше 32 дБ — как эталон; резкость: 0,7…1,3 — норма, <0,7 мыло, >1,3 пиксели/рябь");
-            foreach (var (w, h, name) in Screens.Take(3))
+            r.AppendLine("  эталон — исходник, уменьшенный точным усреднением площади. PSNR: выше 32 дБ — как эталон; резкость: 0,7…1,3 — норма, <0,7 мыло, >1,3 пиксели/рябь");
+            foreach (var (w, h, name) in Screens)
             {
                 foreach (var code in new[] { "JC", "KC", "7S", "AH" })
                 {
@@ -126,6 +126,7 @@ namespace LrivBlot.EditorTools
                 }
             }
 
+            CardView.PixelScale = 0;
             r.AppendLine();
             r.AppendLine(problems == 0 ? "ИТОГ: проблем не найдено" : $"ИТОГ: найдено проблем: {problems}");
             File.WriteAllText(Path.Combine(dir, "report.txt"), r.ToString());
@@ -158,7 +159,7 @@ namespace LrivBlot.EditorTools
             var holder = new GameObject("QA") { hideFlags = HideFlags.DontSave };
             var camGo = new GameObject("QA Camera") { hideFlags = HideFlags.DontSave };
             camGo.transform.SetParent(holder.transform);
-            camGo.transform.position = new Vector3(50000, 50000, 0);
+            camGo.transform.position = Vector3.zero; // далеко от нуля не ставить: не хватает точности float, кадр сдвигается на полпикселя
             var cam = camGo.AddComponent<Camera>();
             cam.enabled = false;
             cam.clearFlags = CameraClearFlags.SolidColor;
@@ -203,11 +204,10 @@ namespace LrivBlot.EditorTools
         /// Рисует одну ровную карту ровно по пикселям и сравнивает с исходником, уменьшенным усреднением.
         static (double psnr, double sharp, Texture2D pic) Fidelity(string code, int w, int h)
         {
-            var sprite = CardView.Art(code);
             float s = h / 1080f;
-            // ширина картинки на экране (с прозрачной каймой) — целое число пикселей
-            int dw = Mathf.RoundToInt(sprite.rect.width * TableScreen.HandCardW / 500f * s);
-            int dh = Mathf.RoundToInt(dw * sprite.rect.height / sprite.rect.width);
+            CardView.PixelScale = s;
+            var sprite = CardView.Art(code, TableScreen.HandCardW); // ровно та картинка, что в руке
+            int dw = (int)sprite.rect.width, dh = (int)sprite.rect.height;
             var img = RenderScene(w, h, root =>
             {
                 var face = UI.Img(root, sprite, Color.white, "Face");
@@ -218,25 +218,28 @@ namespace LrivBlot.EditorTools
             });
             int x0 = w / 2, y0 = h / 2;
 
-            // эталон: исходный PNG, честное усреднение 8×8 подвыборок на пиксель экрана
+            // эталон: исходный PNG, точное усреднение площади (идеальное уменьшение) поверх фона
             var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             src.LoadImage(File.ReadAllBytes(Path.Combine(Application.dataPath, "Resources", "Cards", code + ".png")));
+            var small = CardView.Downscale(src, dw, dh);
+            var rtmp = RenderTexture.GetTemporary(dw, dh, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(small, rtmp);
+            var prevRt = RenderTexture.active;
+            RenderTexture.active = rtmp;
+            var smallRead = new Texture2D(dw, dh, TextureFormat.RGBA32, false);
+            smallRead.ReadPixels(new Rect(0, 0, dw, dh), 0, 0);
+            smallRead.Apply();
+            RenderTexture.active = prevRt;
+            RenderTexture.ReleaseTemporary(rtmp);
             var reference = new Color[dw * dh];
-            const int SS = 8;
             for (int y = 0; y < dh; y++)
             for (int x = 0; x < dw; x++)
             {
-                Color acc = Color.clear;
-                for (int sy = 0; sy < SS; sy++)
-                for (int sx = 0; sx < SS; sx++)
-                {
-                    var c = src.GetPixelBilinear((x + (sx + .5f) / SS) / dw, (y + (sy + .5f) / SS) / dh);
-                    acc += new Color(c.r * c.a, c.g * c.a, c.b * c.a, c.a);
-                }
-                acc /= SS * SS;
-                // поверх фона (как на экране)
-                reference[y * dw + x] = new Color(acc.r + Bg.r * (1 - acc.a), acc.g + Bg.g * (1 - acc.a), acc.b + Bg.b * (1 - acc.a), acc.a);
+                var c = smallRead.GetPixel(x, y);
+                reference[y * dw + x] = new Color(c.r * c.a + Bg.r * (1 - c.a), c.g * c.a + Bg.g * (1 - c.a), c.b * c.a + Bg.b * (1 - c.a), c.a);
             }
+            UnityEngine.Object.DestroyImmediate(small);
+            UnityEngine.Object.DestroyImmediate(smallRead);
 
             // сравниваем только непрозрачную часть карты
             double se = 0; int count = 0;

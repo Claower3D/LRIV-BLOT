@@ -169,10 +169,10 @@ namespace LrivBlot.Screens
             foreach (var su in "SHDC")
                 foreach (var r in ranks)
                 {
-                    LrivBlot.Table.CardView.Art(r + su);
+                    LrivBlot.Table.CardView.Art(r + su, LrivBlot.Table.TableScreen.HandCardW);
                     if (++loaded % 4 == 0) { target = Mathf.Max(target, .35f + .1f * loaded / 32f); yield return null; }
                 }
-            LrivBlot.Table.CardView.Art("back");
+            LrivBlot.Table.CardView.Art("back", LrivBlot.Table.TableScreen.BackCardW);
 
             // 2. Связь с сервером
             status.text = "Подключаемся к серверу…";
