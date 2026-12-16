@@ -38,10 +38,11 @@ namespace LrivBlot
 
         public static void Init()
         {
-            Display = Resources.Load<Font>("Fonts/PlayfairDisplay-Black");
-            DisplayBold = Resources.Load<Font>("Fonts/PlayfairDisplay-Bold");
-            Body = Resources.Load<Font>("Fonts/GolosText-Regular");
-            BodyBold = Resources.Load<Font>("Fonts/GolosText-SemiBold");
+            // классический игровой шрифт: жирный, округлый (Nunito, с кириллицей)
+            Display = Resources.Load<Font>("Fonts/Nunito-Heavy");
+            DisplayBold = Resources.Load<Font>("Fonts/Nunito-Black");
+            Body = Resources.Load<Font>("Fonts/Nunito-Bold");
+            BodyBold = Resources.Load<Font>("Fonts/Nunito-ExtraBold");
             var fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             Display = Display ? Display : fallback;
             DisplayBold = DisplayBold ? DisplayBold : Display;

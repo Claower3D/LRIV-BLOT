@@ -61,7 +61,25 @@ namespace LrivBlot
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
             t.supportRichText = true;
+            if ((font == Theme.Display || font == Theme.DisplayBold) && color.grayscale > .45f)
+                GameOutline(t);
             return t;
+        }
+
+        /// Заголовок в игровом стиле: тёмная обводка и тень вниз (как у надписей на кнопках).
+        public static void GameOutline(Text t)
+        {
+            if (t.GetComponent<Outline>() != null) return;
+            float k = Mathf.Max(1.5f, t.fontSize * .05f);
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(.19f, .07f, .03f, 1);
+            o.effectDistance = new Vector2(k, -k);
+            var o2 = t.gameObject.AddComponent<Outline>();
+            o2.effectColor = new Color(.19f, .07f, .03f, 1);
+            o2.effectDistance = new Vector2(-k, k);
+            var sh = t.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, .55f);
+            sh.effectDistance = new Vector2(0, -k * 1.8f);
         }
 
         public enum BtnStyle { Gold, Ghost, Dark }
