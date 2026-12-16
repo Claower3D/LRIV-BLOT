@@ -317,6 +317,11 @@ namespace LrivBlot.EditorTools
             }
             var game = Shot(1);
             var bigShot = Shot(K);
+            // готовый кадр непрозрачен: альфа из буфера экрана не должна влиять на усреднение
+            var px = bigShot.GetPixels32();
+            for (int i = 0; i < px.Length; i++) px[i].a = 255;
+            bigShot.SetPixels32(px);
+            bigShot.Apply();
             var refTex = CardView.DownscaleReadable(bigShot, cw, ch);
             UnityEngine.Object.DestroyImmediate(bigShot);
             CardView.PixelScale = h / 1080f;
